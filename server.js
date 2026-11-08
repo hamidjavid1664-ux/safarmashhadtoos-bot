@@ -326,6 +326,17 @@ async function initDB() {
     )
   `);
 
+  // اطلاعات تماس مشتری فقط با رضایت صریح خودش ذخیره می‌شود؛ کد ملی هرگز در این جدول ثبت نمی‌شود.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS customer_profiles(
+      user_id TEXT PRIMARY KEY,
+      applicant_name TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      consent_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
   await pool.query(`
     CREATE TABLE IF NOT EXISTS requests(
       id SERIAL PRIMARY KEY,
@@ -410,6 +421,65 @@ async function clearSession(id) {
   await pool.query(
     "DELETE FROM sessions WHERE user_id=$1",
     [String(id)]
+  );
+}
+
+async function getCustomerProfile(userId) {
+  const result = await pool.query(
+    "SELECT applicant_name, phone FROM customer_profiles WHERE user_id=$1",
+    [String(userId)]
+  );
+  return result.rows[0] || null;
+}
+
+async function saveCustomerProfile(userId, applicantName, phone) {
+  const normalizedPhone = normalizePhone(phone);
+  if (!applicantName || !validPhone(normalizedPhone)) return;
+  await pool.query(
+    `INSERT INTO customer_profiles(user_id, applicant_name, phone, consent_at, updated_at)
+     VALUES($1,$2,$3,NOW(),NOW())
+     ON CONFLICT(user_id) DO UPDATE SET
+       applicant_name=EXCLUDED.applicant_name,
+       phone=EXCLUDED.phone,
+       consent_at=NOW(),
+       updated_at=NOW()`,
+    [String(userId), String(applicantName).trim(), normalizedPhone]
+  );
+}
+
+async function continueAfterTourPhone(chatId, data) {
+  if (data.paymentType === "loan") {
+    await askNational(chatId, data);
+  } else {
+    await showConfirm(chatId, data);
+  }
+}
+
+async function askProfileConsent(chatId, data) {
+  await saveSession(chatId, "TOUR_PROFILE_CONSENT", data);
+  await sendMessage(
+    chatId,
+    "🔐 آیا اجازه می‌دهید نام و شماره تماس شما برای رزروهای بعدی ذخیره شود تا مجبور نباشید دوباره وارد کنید؟\n\nکد ملی شما ذخیره نمی‌شود.",
+    {
+      inline_keyboard: [
+        [{ text: "✅ بله، ذخیره شود", callback_data: "TOUR_PROFILE_SAVE_YES" }],
+        [{ text: "❌ خیر، ذخیره نشود", callback_data: "TOUR_PROFILE_SAVE_NO" }]
+      ]
+    }
+  );
+}
+
+async function askTourProfileChoice(chatId, data, profile) {
+  await saveSession(chatId, "TOUR_PROFILE_CHOICE", { ...data, savedProfile: profile });
+  await sendMessage(
+    chatId,
+    `👤 اطلاعات تماس قبلی شما پیدا شد:\nنام: ${profile.applicant_name}\nشماره: ${profile.phone}\n\nاز اطلاعات قبلی استفاده می‌کنید؟`,
+    {
+      inline_keyboard: [
+        [{ text: "✅ استفاده از اطلاعات قبلی", callback_data: "TOUR_PROFILE_USE" }],
+        [{ text: "✏️ وارد کردن اطلاعات جدید", callback_data: "TOUR_PROFILE_NEW" }]
+      ]
+    }
   );
 }
 
@@ -1064,7 +1134,7 @@ function jalaliMonthLength(month) {
   if (month >= 7 && month <= 11) return 30;
   return 29; // برای سال جاری شمسی ۱۴۰۵، اسفند ۲۹ روز دارد.
 }
-function calendarKeyboard(year, month, mode, selectedDate = "") {
+function calendarKeyboard(year, month, mode, selectedDate = "", arrivalDate = "") {
   const today = todayJalali();
   const todayYear = Number(today.split("/")[0]);
   const rows = [];
@@ -1084,10 +1154,11 @@ function calendarKeyboard(year, month, mode, selectedDate = "") {
   for (let day = 1; day <= days; day++) {
     const date = `${year}/${String(month).padStart(2,"0")}/${String(day).padStart(2,"0")}`;
     const checked = validateTravelDate(date);
-    const futureValid = checked.ok && year === todayYear;
+    const afterArrival = mode !== "OUT" || !arrivalDate || jalaliToDay(date) > jalaliToDay(arrivalDate);
+    const selectable = checked.ok && year === todayYear && afterArrival;
     row.push({
-      text: selectedDate === date ? `✅${fa(day)}` : fa(day),
-      callback_data: futureValid ? `TOUR_CAL_DAY_${mode}_${year}_${month}_${day}` : "TOUR_CAL_NOOP"
+      text: selectedDate === date ? `✅${fa(day)}` : (selectable ? fa(day) : `🚫${fa(day)}`),
+      callback_data: selectable ? `TOUR_CAL_DAY_${mode}_${year}_${month}_${day}` : "TOUR_CAL_NOOP"
     });
     if (row.length === 7) { rows.push(row); row = []; }
   }
@@ -1105,7 +1176,7 @@ async function showTourCalendar(chatId, mode, year, month, data = {}, messageId 
   const prompt = mode === "IN"
     ? "📅 تاریخ ورود به مشهد را از تقویم انتخاب کنید:"
     : `📅 تاریخ خروج از مشهد را انتخاب کنید.\nتاریخ ورود: ${data.departureDate || "ثبت نشده"}`;
-  const keyboard = calendarKeyboard(year, month, mode, mode === "IN" ? data.departureDate : data.returnDate);
+  const keyboard = calendarKeyboard(year, month, mode, mode === "IN" ? data.departureDate : data.returnDate, data.departureDate || "");
   if (messageId) {
     try {
       await editMessageText(chatId, messageId, prompt, keyboard);
@@ -1441,7 +1512,7 @@ async function handleTourText(
   const d = s.data || {};
 
   if (s.state === "TOUR_DATE_IN" || s.state === "TOUR_DATE_OUT") {
-    await sendMessage(chatId, "لطفاً تاریخ را از تقویم شمسی و با زدن دکمه روز موردنظر انتخاب کنید.", calendarKeyboard(Number(d.calendarYear || todayJalali().split("/")[0]), Number(d.calendarMonth || todayJalali().split("/")[1]), s.state === "TOUR_DATE_IN" ? "IN" : "OUT", s.state === "TOUR_DATE_IN" ? d.departureDate : d.returnDate));
+    await sendMessage(chatId, "لطفاً تاریخ را از تقویم شمسی و با زدن دکمه روز موردنظر انتخاب کنید.", calendarKeyboard(Number(d.calendarYear || todayJalali().split("/")[0]), Number(d.calendarMonth || todayJalali().split("/")[1]), s.state === "TOUR_DATE_IN" ? "IN" : "OUT", s.state === "TOUR_DATE_IN" ? d.departureDate : d.returnDate, d.departureDate || ""));
     return true;
   }
 
@@ -1545,26 +1616,10 @@ async function handleTourText(
       return true;
     }
 
-    if (d.paymentType === "loan") {
-      await askNational(
-        chatId,
-        {
-          ...d,
-          phone: p
-        }
-      );
-
-      return true;
-    }
-
-    await showConfirm(
-      chatId,
-      {
-        ...d,
-        phone: p
-      }
-    );
-
+    await askProfileConsent(chatId, {
+      ...d,
+      phone: p
+    });
     return true;
   }
 
@@ -3896,10 +3951,8 @@ async function handleMessage(
     const d = session.data || {};
     if (!validPhone(p)) {
       await sendMessage(chatId, "❌ شماره تماس معتبر نیست. شماره را به شکل ۰۹۱۲۳۴۵۶۷۸۹ وارد کنید.", backKeyboard());
-    } else if (d.paymentType === "loan") {
-      await askNational(chatId, { ...d, phone: p });
     } else {
-      await showConfirm(chatId, { ...d, phone: p });
+      await askProfileConsent(chatId, { ...d, phone: p });
     }
     return;
   }
@@ -4512,9 +4565,9 @@ async function handleCallback(
         `❌ تاریخ خروج باید بعد از تاریخ ورود باشد.
 📅 تاریخ ورود: ${d.departureDate}
 لطفاً تاریخ خروج دیگری انتخاب کنید:`,
-        calendarKeyboard(year, month, "OUT", d.returnDate)
+        calendarKeyboard(year, month, "OUT", d.returnDate, d.departureDate || "")
       ).catch(async () => {
-        await sendMessage(chatId, "❌ تاریخ خروج باید بعد از تاریخ ورود باشد. لطفاً روز دیگری انتخاب کنید.", calendarKeyboard(year, month, "OUT", d.returnDate));
+        await sendMessage(chatId, "❌ تاریخ خروج باید بعد از تاریخ ورود باشد. لطفاً روز دیگری انتخاب کنید.", calendarKeyboard(year, month, "OUT", d.returnDate, d.departureDate || ""));
       });
       return;
     }
@@ -4766,18 +4819,46 @@ async function handleCallback(
 
       if (!s) return;
 
-      await askName(
-        chatId,
-        {
-          ...s.data,
-          paymentType:
-            data ===
-            "TOUR_PAYMENT_LOAN"
-              ? "loan"
-              : "cash"
-        }
-      );
+      const tourData = {
+        ...s.data,
+        paymentType:
+          data === "TOUR_PAYMENT_LOAN" ? "loan" : "cash"
+      };
+      const savedProfile = await getCustomerProfile(chatId);
+      if (savedProfile) {
+        await askTourProfileChoice(chatId, tourData, savedProfile);
+      } else {
+        await askName(chatId, tourData);
+      }
 
+      return;
+    }
+
+    // انتخاب استفاده از اطلاعات ذخیره‌شده یا ورود اطلاعات تازه
+    if (data === "TOUR_PROFILE_USE" || data === "TOUR_PROFILE_NEW") {
+      const current = await getSession(chatId);
+      if (!current || current.state !== "TOUR_PROFILE_CHOICE") return;
+      const d = { ...(current.data || {}) };
+      const profile = d.savedProfile || {};
+      delete d.savedProfile;
+      if (data === "TOUR_PROFILE_USE" && profile.applicant_name && validPhone(profile.phone)) {
+        d.applicantName = profile.applicant_name;
+        d.phone = profile.phone;
+        await continueAfterTourPhone(chatId, d);
+      } else {
+        await askName(chatId, d);
+      }
+      return;
+    }
+
+    if (data === "TOUR_PROFILE_SAVE_YES" || data === "TOUR_PROFILE_SAVE_NO") {
+      const current = await getSession(chatId);
+      if (!current || current.state !== "TOUR_PROFILE_CONSENT") return;
+      const d = { ...(current.data || {}) };
+      if (data === "TOUR_PROFILE_SAVE_YES") {
+        await saveCustomerProfile(chatId, d.applicantName, d.phone);
+      }
+      await continueAfterTourPhone(chatId, d);
       return;
     }
 

@@ -1,0 +1,26 @@
+name: Campaign bot checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [campaign-snapppay-dey-1405]
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check JavaScript syntax
+        run: |
+          node --check server.js
+          node --check pricing.js
+          node --check food-module.js
+          node --check campaign-dey-1405.js
+      - name: Test campaign calculations
+        run: node --test campaign-dey-1405.test.js

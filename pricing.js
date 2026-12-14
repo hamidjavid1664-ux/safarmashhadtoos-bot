@@ -182,7 +182,7 @@ function calculateRailTour(data) {
   const nights = Math.floor(toNumber(data.nights || SETTINGS.RAIL_NIGHTS));
   const hotelPrice = toNumber(data.hotelPricePerPersonPerNight || data.hotelPrice || SETTINGS.HOTEL_PRICE_PER_NIGHT);
   const requestedChildPercent = Math.min(100, Math.max(0, toNumber(data.childTicketPercent ?? SETTINGS.TRAIN_CHILD_TICKET_PERCENT)));
-  const paymentType = data.paymentType === "loan" ? "loan" : "cash";
+  const paymentType = data.paymentType === "snappay" ? "snappay" : data.paymentType === "loan" ? "loan" : "cash";
   const privateCompartment = Boolean(data.privateCompartment);
   if (adults <= 0) throw new Error("تعداد بزرگسال باید حداقل ۱ نفر باشد.");
   if ([infants, child2to3, child3to5, child5to12, children].some(n => n < 0)) throw new Error("تعداد کودک نامعتبر است.");
@@ -236,13 +236,15 @@ function calculateRailTour(data) {
   const adultsTotal = adultTicketTotal + adultHotelTotal;
   const childrenTotal = childTicketCost + childHotelCost + infantTicketCost;
   const netPurchaseTotal = adultsTotal + childrenTotal;
-  const profitPerPerson = paymentType === "loan" ? SETTINGS.RAIL_LOAN_PROFIT : SETTINGS.RAIL_CASH_PROFIT;
+  const profitPerPerson = data.manualProfit !== undefined && data.manualProfit !== null && data.manualProfit !== "" ? toNumber(data.manualProfit) : (paymentType === "loan" ? SETTINGS.RAIL_LOAN_PROFIT : SETTINGS.RAIL_CASH_PROFIT);
   const totalProfit = profitPerPerson * totalPassengers;
   // در طرح نارون، سود تور و سود رزرو فقط هتل هرگز با هم جمع نمی‌شوند.
   // این تابع فقط برای تور ریلی است؛ سود آن نفری ۵ میلیون و سود هتل صفر است.
   const hotelPayingPersonEquivalents = adults + child5to12 + (child3to5 * 0.5);
   const hotelProfit = 0;
-  const finalPrice = roundCustomerAmount(netPurchaseTotal + totalProfit + hotelProfit);
+  const baseFinalPrice = roundCustomerAmount(netPurchaseTotal + totalProfit + hotelProfit);
+  const snapPayMarkup = paymentType === "snappay" ? Math.round(baseFinalPrice * 0.15) : 0;
+  const finalPrice = baseFinalPrice + snapPayMarkup;
   let customerCash = 0, loanAmount = 0, loanEligible = true, loanIneligibleReason = "";
   if (paymentType === "loan") {
     try { loanAmount = getNarvanLoanAmount(finalPrice, Boolean(data.allowNarvanOverLimit)); customerCash = Math.max(0, finalPrice - loanAmount); }
@@ -251,12 +253,12 @@ function calculateRailTour(data) {
   return { route, trainKey, routeInfo: train, adults, infants, child2to3, child3to5, child5to12, children, totalPassengers, nights, hotelPrice, childTicketPercent, infantTicketPercent: Number(train.infantTicketPercent || 0), privateCompartment, compartmentPlan, privateCompartmentFee,
     ticket: { oneWay: train.ticket, childOneWay: childTicketOneWay, infantOneWay: infantTicketOneWay, issueFeeOneWay: issueOneWay, adultRoundTrip, childRoundTrip, infantRoundTrip, adultTrainNet, childTrainNet, infantTrainNet, adultTicketTotal, child2to3TicketTotal, child3to5TicketTotal, child5to12TicketTotal, childTicketCost, infantTicketCost },
     hotel: { adultHotel, childHotel: childHotelHalf, freeHotelChildren, halfHotelChildren, fullHotelChildren, adultHotelTotal, child2to3HotelTotal, child3to5HotelTotal, child5to12HotelTotal, childHotelCost, hotelCost: adultHotelTotal + childHotelCost },
-    adultsTotal, childrenTotal, infantTicketCost, netPurchaseTotal, profitPerPerson, totalProfit, hotelProfit, hotelPayingPersonEquivalents, finalPrice, paymentType, customerCash, loanAmount, loanEligible, loanIneligibleReason, allowNarvanOverLimit: Boolean(data.allowNarvanOverLimit),
+    adultsTotal, childrenTotal, infantTicketCost, netPurchaseTotal, profitPerPerson, totalProfit, hotelProfit, hotelPayingPersonEquivalents, baseFinalPrice, snapPayMarkup, finalPrice, paymentType, customerCash, loanAmount, loanEligible, loanIneligibleReason, allowNarvanOverLimit: Boolean(data.allowNarvanOverLimit),
     cashPercentActual: finalPrice ? (customerCash / finalPrice) * 100 : 0, loanPercentActual: finalPrice ? (loanAmount / finalPrice) * 100 : 0 };
 }
 
 function formatRailCalculation(result) {
-  const paymentTitle = result.paymentType === "loan" ? "🌳 وام طرح نارون" : "💵 نقدی";
+  const paymentTitle = result.paymentType === "loan" ? "🌳 وام طرح نارون" : result.paymentType === "snappay" ? "📲 اسنپ‌پی" : "💵 نقدی";
   let text = "🧮 محاسبه داخلی تور ریلی\n\n";
   text += `🚆 مسیر: ${result.routeInfo.name}\n🚃 قطار: ${result.routeInfo.train}\n⭐ ${result.routeInfo.stars}\n`;
   text += `👨 بزرگسال: ${formatNumber(result.adults)} نفر\n👶 نوزاد زیر ۲ سال: ${formatNumber(result.infants || 0)} نفر\n`;
@@ -286,7 +288,9 @@ function formatRailCalculation(result) {
   text += `🏨 جمع کل هتل: ${formatMoney(result.hotel.hotelCost)}\n`;
   if (result.privateCompartmentFee > 0) text += `🛏️ تخت‌های خالی کوپه: ${formatMoney(result.privateCompartmentFee)}\n`;
   text += `💰 نت خرید کل: ${formatMoney(result.netPurchaseTotal)}\n📈 سود هر نفر: ${formatMoney(result.profitPerPerson)}\n📈 سود کل: ${formatMoney(result.totalProfit)}\n`;
-  text += `🏨 سود جداگانه هتل: ${formatMoney(result.hotelProfit)} (برای تور نارون اضافه نمی‌شود)\n💰 قیمت نهایی فروش: ${formatMoney(result.finalPrice)}\n`;
+  text += `🏨 سود جداگانه هتل: ${formatMoney(result.hotelProfit)} (برای تور اضافه نمی‌شود)\n`;
+  if (result.snapPayMarkup > 0) text += `📲 افزایش ۱۵٪ اسنپ‌پی: ${formatMoney(result.snapPayMarkup)}\n`;
+  text += `💰 قیمت نهایی فروش: ${formatMoney(result.finalPrice)}\n`;
 
   if (result.paymentType === "loan") {
     text += "\n━━━━━━━━━━━━━━\n🌳 محاسبات وام طرح نارون\n\n";
@@ -326,7 +330,7 @@ function calculateManualTour(data) {
   const hotelAdult = toNumber(data.hotelAdult || SETTINGS.HOTEL_PRICE_PER_NIGHT);
   const busRental = toNumber(data.busRental);
   const manualProfit = toNumber(data.manualProfit);
-  const paymentType = data.paymentType === "loan" ? "loan" : "cash";
+  const paymentType = data.paymentType === "snappay" ? "snappay" : data.paymentType === "loan" ? "loan" : "cash";
   const totalPassengers = adults + infants + children;
   if (totalPassengers <= 0) throw new Error("تعداد مسافران باید بیشتر از صفر باشد.");
   if (nights <= 0) throw new Error("تعداد شب اقامت نامعتبر است.");
@@ -358,7 +362,9 @@ function calculateManualTour(data) {
   const hotelProfit = paymentType === "loan" && type === "HOTEL"
     ? totalPassengers * nights * SETTINGS.NARVAN_HOTEL_PROFIT_PER_PERSON_PER_NIGHT
     : 0;
-  const finalPrice = roundCustomerAmount(netPurchaseTotal + totalProfit + hotelProfit);
+  const baseFinalPrice = roundCustomerAmount(netPurchaseTotal + totalProfit + hotelProfit);
+  const snapPayMarkup = paymentType === "snappay" ? Math.round(baseFinalPrice * 0.15) : 0;
+  const finalPrice = baseFinalPrice + snapPayMarkup;
   let customerCash = 0, loanAmount = 0, loanEligible = true, loanIneligibleReason = "";
   if (paymentType === "loan") {
     try { loanAmount = getNarvanLoanAmount(finalPrice, Boolean(data.allowNarvanOverLimit)); customerCash = Math.max(0, finalPrice - loanAmount); }
@@ -367,7 +373,7 @@ function calculateManualTour(data) {
   return { type, adults, infants, child2to3, child3to5: legacyHalfChildren, child5to12: fullChildren, freeHotelChildren: freeChildren, children, nights, totalPassengers,
     ticketAdult, ticketAdultOutbound, ticketAdultReturn, childTicket, ticketChildOutbound, ticketChildReturn, infantTicket, ticketInfantOutbound, ticketInfantReturn,
     adultTicketTotal, childTicketTotal, infantTicketTotal, childPercent, hotelAdult, childHotel, busRental, ticketTotal, hotelTotal, netPurchaseTotal,
-    profitPerPerson, totalProfit, hotelProfit, hotelPayingPersonEquivalents, finalPrice, paymentType, loanAmount, customerCash, loanEligible, loanIneligibleReason, allowNarvanOverLimit: Boolean(data.allowNarvanOverLimit) };
+    profitPerPerson, totalProfit, hotelProfit, hotelPayingPersonEquivalents, baseFinalPrice, snapPayMarkup, finalPrice, paymentType, loanAmount, customerCash, loanEligible, loanIneligibleReason, allowNarvanOverLimit: Boolean(data.allowNarvanOverLimit) };
 }
 
 function formatManualCalculation(result) {
@@ -396,6 +402,7 @@ function formatManualCalculation(result) {
   } else {
     text += `🏨 سود هتل جداگانه: ${formatMoney(result.hotelProfit)} (برای تور اضافه نمی‌شود)\n`;
   }
+  if (result.snapPayMarkup > 0) text += `📲 افزایش ۱۵٪ اسنپ‌پی: ${formatMoney(result.snapPayMarkup)}\n`;
   text += `💰 قیمت نهایی: ${formatMoney(result.finalPrice)}\n`;
   if (result.paymentType === "loan") {
     text += "\n━━━━━━━━━━━━━━\n🌳 محاسبات وام طرح نارون\n\n";

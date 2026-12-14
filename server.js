@@ -5512,11 +5512,9 @@ async function handleCallback(
           ...d,
           allowNarvanOverLimit: narvanOverLimitEnabledCache,
 
-          paymentType:
-            data ===
-            "RAIL_PAYMENT_LOAN"
-              ? "loan"
-              : "cash",
+          paymentType: "cash",
+          manualProfit: Number(d.manualProfit || 0),
+          hotelTotalOverride: d.hotelTotalOverride,
 
           childHotelPercent:
             50,

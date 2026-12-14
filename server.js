@@ -3469,7 +3469,7 @@ async function manualText(
 
     await sendMessage(
       chatId,
-      "🚌 نتیجه محاسبه تور اتوبوسی\n💵 نوع پرداخت: نقدی\n\n" + PRICING.formatManualCalculation(r),
+      `🚌 نتیجه محاسبه تور اتوبوسی\n💳 نوع پرداخت: ${r.paymentType === "snappay" ? "اسنپ‌پی (۱۵٪ افزوده)" : "نقدی"}\n\n` + PRICING.formatManualCalculation(r),
       managerCalcMenu(true, d.requestCode || "")
     );
     return true;

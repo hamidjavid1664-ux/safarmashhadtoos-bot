@@ -922,7 +922,7 @@ function calculatedPaymentText(req) {
   const calc =
     payload.calculation || {};
 
-  const total = Number(
+  const baseTotal = Number(
     calc.finalPrice ??
     calc.finalCost ??
     calc.totalCost ??
@@ -930,14 +930,14 @@ function calculatedPaymentText(req) {
     0
   );
 
-  if (total <= 0) {
-    return null;
-  }
+  if (baseTotal <= 0) return null;
 
-  const paymentType =
-    req.payment_type ||
-    payload.paymentType ||
-    "cash";
+  const paymentType = req.payment_type || payload.paymentType || "cash";
+  const people = Number(payload.adults || 0) + Number(payload.infants || 0) +
+    Number(payload.child2to3 || 0) + Number(payload.child3to5 || 0) +
+    Number(payload.child5to12 || payload.children || 0);
+  const breakdown = Campaign.calculateCustomerTotal(baseTotal, payload.departureDate, people);
+  const total = paymentType === "snappay" ? breakdown.customerTotal : breakdown.campaignBase;
 
   let text = `💰 مبلغ سفر شما محاسبه شد.
 ━━━━━━━━━━━━━━━━━━
@@ -953,7 +953,7 @@ function calculatedPaymentText(req) {
     req.phone || ""
   }
 ━━━━━━━━━━━━━━━━━━
-💰 مبلغ کل سفر: ${money(total)} تومان
+💰 مبلغ پایه سفر: ${money(baseTotal)} تومان\n${breakdown.peakSurcharge ? `📅 اضافه‌بهای تاریخ اوج سفر: ${money(breakdown.peakSurcharge)} تومان\n` : ""}💰 مبلغ پس از اعمال کمپین: ${money(breakdown.campaignBase)} تومان\n${paymentType === "snappay" ? `📲 افزایش ۱۵٪ اسنپ‌پی: ${money(breakdown.snapPayMarkup)} تومان\n` : ""}💰 مبلغ نهایی قابل پرداخت: ${money(total)} تومان
 `;
 
   if (paymentType === "loan") {
@@ -978,6 +978,19 @@ ${paymentInfoText()}
 
 ⚠️ این پیام صرفاً جهت اعلام مبلغ و اطلاعات واریز است.
 ✅ تأیید نهایی درخواست هنوز انجام نشده است.
+`;
+  } else if (paymentType === "snappay") {
+    text += `
+📲 نوع پرداخت: اسنپ‌پی چهارقسطه + مانده نقدی
+💳 مبلغ نهایی محاسبه‌شده: ${money(total)} تومان
+
+🔗 لینک پرداخت اسنپ‌پی:
+${Campaign.SNAPPPAY_URL}
+
+برای پرداخت با اعتبار اسنپ‌پی، از حساب شخصی خودتان وارد شوید. ربات به سقف اعتبار شما دسترسی ندارد.
+اگر اعضای خانواده نیز می‌خواهند با حساب خود پرداخت کنند، مبلغ هر پرداخت باید با پشتیبانی هماهنگ و پس از بررسی تراکنش‌ها تأیید شود.
+
+⚠️ ثبت یا اعلام پرداخت به‌تنهایی به معنی تأیید واریز نیست؛ تأیید نهایی پس از بررسی مدیر انجام می‌شود.
 `;
   } else {
     text += `
@@ -3586,11 +3599,16 @@ async function startHotelCalc(
     prefill
   );
 
-  const nights =
-    Number(prefill.nights || 0);
+  const nights = Number(prefill.nights || 0);
+  const adults = Number(prefill.adults || 0);
 
-  const adults =
-    Number(prefill.adults || 0);
+  if (Number(prefill.hotelPricePerPersonPerNight || 0) > 0) {
+    await hotelCalcText(chatId, String(prefill.hotelPricePerPersonPerNight), {
+      state: "HOTEL_CALC_PRICE",
+      data: prefill
+    });
+    return;
+  }
 
   const children =
     Number(prefill.children || 0);

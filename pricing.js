@@ -288,7 +288,9 @@ function formatRailCalculation(result) {
   text += `🏨 جمع کل هتل: ${formatMoney(result.hotel.hotelCost)}\n`;
   if (result.privateCompartmentFee > 0) text += `🛏️ تخت‌های خالی کوپه: ${formatMoney(result.privateCompartmentFee)}\n`;
   text += `💰 نت خرید کل: ${formatMoney(result.netPurchaseTotal)}\n📈 سود هر نفر: ${formatMoney(result.profitPerPerson)}\n📈 سود کل: ${formatMoney(result.totalProfit)}\n`;
-  text += `🏨 سود جداگانه هتل: ${formatMoney(result.hotelProfit)} (برای تور نارون اضافه نمی‌شود)\n💰 قیمت نهایی فروش: ${formatMoney(result.finalPrice)}\n`;
+  text += `🏨 سود جداگانه هتل: ${formatMoney(result.hotelProfit)} (برای تور اضافه نمی‌شود)\n`;
+  if (result.snapPayMarkup > 0) text += `📲 افزایش ۱۵٪ اسنپ‌پی: ${formatMoney(result.snapPayMarkup)}\n`;
+  text += `💰 قیمت نهایی فروش: ${formatMoney(result.finalPrice)}\n`;
 
   if (result.paymentType === "loan") {
     text += "\n━━━━━━━━━━━━━━\n🌳 محاسبات وام طرح نارون\n\n";

@@ -3168,6 +3168,9 @@ async function manualText(
     } else if (Number(d.children || 0) > 0) {
       await saveSession(chatId, "MAN_AIR_TICKET_CHILD_OUT", {...next, ticketInfantOutbound: 0, ticketInfantReturn: 0});
       await sendMessage(chatId, "👧 مبلغ بلیت رفت هر کودک ۲ تا کمتر از ۱۲ سال را وارد کنید:");
+    } else if (d.requestCode && Number(d.hotelTotalOverride || 0) > 0) {
+      await saveSession(chatId, "MAN_AIR_PROFIT", {...next, ticketChildOutbound: 0, ticketChildReturn: 0, ticketInfantOutbound: 0, ticketInfantReturn: 0});
+      await sendMessage(chatId, "🏨 جمع هتل از انتخاب مشتری ذخیره شده است.\n📈 سود سفر به‌ازای هر نفر را وارد کنید (۲٬۵۰۰٬۰۰۰ تا ۳٬۰۰۰٬۰۰۰ تومان):");
     } else {
       await saveSession(chatId, "MAN_AIR_PAYMENT", {...next, ticketChildOutbound: 0, ticketChildReturn: 0, ticketInfantOutbound: 0, ticketInfantReturn: 0});
       await sendMessage(chatId, "🏨 قیمت هتل هر بزرگسال / هر شب را وارد کنید:");
@@ -3186,6 +3189,9 @@ async function manualText(
     if (Number(d.children || 0) > 0) {
       await saveSession(chatId, "MAN_AIR_TICKET_CHILD_OUT", next);
       await sendMessage(chatId, "👧 مبلغ بلیت رفت هر کودک ۲ تا کمتر از ۱۲ سال را وارد کنید:");
+    } else if (d.requestCode && Number(d.hotelTotalOverride || 0) > 0) {
+      await saveSession(chatId, "MAN_AIR_PROFIT", { ...next, ticketChildOutbound: 0, ticketChildReturn: 0 });
+      await sendMessage(chatId, "🏨 جمع هتل از انتخاب مشتری ذخیره شده است.\n📈 سود سفر به‌ازای هر نفر را وارد کنید (۲٬۵۰۰٬۰۰۰ تا ۳٬۰۰۰٬۰۰۰ تومان):");
     } else {
       await saveSession(chatId, "MAN_AIR_PAYMENT", { ...next, ticketChildOutbound: 0, ticketChildReturn: 0 });
       await sendMessage(chatId, "🏨 قیمت هتل هر بزرگسال / هر شب را وارد کنید:");
@@ -3208,8 +3214,14 @@ async function manualText(
       await sendMessage(chatId, "❌ مبلغ بلیت برگشت کودک صحیح نیست.");
       return true;
     }
-    await saveSession(chatId, "MAN_AIR_PAYMENT", {...d, ticketChildReturn: v});
-    await sendMessage(chatId, "🏨 قیمت هتل هر بزرگسال / هر شب را وارد کنید.\nمحاسبه خودکار هتل: زیر ۳ سال رایگان، ۳ تا زیر ۵ سال نیم‌بها، ۵ سال به بالا کامل.");
+    const next = {...d, ticketChildReturn: v};
+    if (d.requestCode && Number(d.hotelTotalOverride || 0) > 0) {
+      await saveSession(chatId, "MAN_AIR_PROFIT", next);
+      await sendMessage(chatId, "🏨 جمع هتل از انتخاب مشتری ذخیره شده است.\n📈 سود سفر به‌ازای هر نفر را وارد کنید (۲٬۵۰۰٬۰۰۰ تا ۳٬۰۰۰٬۰۰۰ تومان):");
+    } else {
+      await saveSession(chatId, "MAN_AIR_PAYMENT", next);
+      await sendMessage(chatId, "🏨 قیمت هتل هر بزرگسال / هر شب را وارد کنید.\nمحاسبه خودکار هتل: زیر ۳ سال رایگان، ۳ تا زیر ۵ سال نیم‌بها، ۵ سال به بالا کامل.");
+    }
     return true;
   }
 

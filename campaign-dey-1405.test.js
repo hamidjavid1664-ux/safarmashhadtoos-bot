@@ -43,3 +43,42 @@ test("Snapppay uplift is 15 percent after adding peak surcharge", () => {
 test("date normalization accepts one-digit month and day", () => {
   assert.equal(Campaign.isPeakDate("1405-10-1"), true);
 });
+
+const PRICING = require("./pricing");
+
+test("cash tour accepts manager-entered profit and adds no SnappPay markup", () => {
+  const result = PRICING.calculateManualTour({
+    type: "BUS", adults: 1, nights: 1, ticketAdult: 1000000,
+    hotelAdult: 1000000, manualProfit: 2500000, paymentType: "cash"
+  });
+  assert.equal(result.hotelTotal, 1000000);
+  assert.equal(result.profitPerPerson, 2500000);
+  assert.equal(result.snapPayMarkup, 0);
+  assert.equal(result.finalPrice, 5000000);
+});
+
+test("SnappPay adds 15 percent once to the complete tour total", () => {
+  const result = PRICING.calculateManualTour({
+    type: "BUS", adults: 1, nights: 1, ticketAdult: 1000000,
+    hotelAdult: 1000000, manualProfit: 2500000, paymentType: "snappay"
+  });
+  assert.equal(result.hotelTotal, 1000000);
+  assert.equal(result.baseFinalPrice, 5000000);
+  assert.equal(result.snapPayMarkup, 750000);
+  assert.equal(result.finalPrice, 5750000);
+});
+
+test("rail tour accepts manager-entered profit and adds SnappPay only when selected", () => {
+  const cash = PRICING.calculateRailTour({
+    route: "AHVAZ", trainKey: "AHVAZ_6", adults: 1, nights: 1,
+    hotelPricePerPersonPerNight: 1000000, manualProfit: 2500000, paymentType: "cash"
+  });
+  const snap = PRICING.calculateRailTour({
+    route: "AHVAZ", trainKey: "AHVAZ_6", adults: 1, nights: 1,
+    hotelPricePerPersonPerNight: 1000000, manualProfit: 2500000, paymentType: "snappay"
+  });
+  assert.equal(cash.profitPerPerson, 2500000);
+  assert.equal(cash.snapPayMarkup, 0);
+  assert.equal(snap.baseFinalPrice, cash.finalPrice);
+  assert.equal(snap.snapPayMarkup, Math.round(snap.baseFinalPrice * 0.15));
+});

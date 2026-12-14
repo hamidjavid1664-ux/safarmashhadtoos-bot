@@ -3379,6 +3379,17 @@ async function manualText(
     return true;
   }
 
+  /* درخواست مشتری: مدیر فقط مبلغ بلیت اتوبوس را وارد می‌کند؛ هتل از پرونده خوانده می‌شود. */
+  if (d.type === "BUS" && s.state === "MAN_BUS_TICKET") {
+    if (v <= 0) {
+      await sendMessage(chatId, "❌ مبلغ بلیت رفت‌وبرگشت صحیح نیست.");
+      return true;
+    }
+    await saveSession(chatId, "MAN_BUS_PROFIT", { ...d, ticketAdult: v, busTicketRoundTrip: v });
+    await sendMessage(chatId, "📈 سود سفر به‌ازای هر نفر را وارد کنید (بین ۲٬۵۰۰٬۰۰۰ تا ۳٬۰۰۰٬۰۰۰ تومان):");
+    return true;
+  }
+
   /* محاسبه اتوبوسی: هتل */
   if (d.type === "BUS" && s.state === "MAN_BUS_HOTEL") {
     if (v <= 0) {
@@ -3424,14 +3435,14 @@ async function manualText(
 
   /* محاسبه اتوبوسی: سود نقدی */
   if (d.type === "BUS" && s.state === "MAN_BUS_PROFIT") {
-    if (v < 0) {
-      await sendMessage(chatId, "❌ سود صحیح نیست.");
+    if (v < 2500000 || v > 3000000) {
+      await sendMessage(chatId, "❌ سود هر نفر باید بین ۲٬۵۰۰٬۰۰۰ تا ۳٬۰۰۰٬۰۰۰ تومان باشد.");
       return true;
     }
 
     const r = PRICING.calculateManualTour({
       ...d,
-      ticketAdult: 4000000,
+      ticketAdult: Number(d.ticketAdult || 4000000),
       childPercent: 100,
       childHotelPercent: 50,
       allowNarvanOverLimit: narvanOverLimitEnabledCache,

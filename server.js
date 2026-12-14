@@ -3038,6 +3038,17 @@ async function railText(
  * =========================================================
  */
 
+async function continueAirCampaignPricing(chatId, data) {
+  const d = data || {};
+  if (d.requestCode && Number(d.hotelAdult || 0) > 0) {
+    await saveSession(chatId, "MAN_AIR_CAMPAIGN_PROFIT", d);
+    await sendMessage(chatId, "📈 سود سفر برای هر نفر را وارد کنید (۲٬۵۰۰٬۰۰۰ تا ۳٬۰۰۰٬۰۰۰ تومان):");
+  } else {
+    await saveSession(chatId, "MAN_AIR_PAYMENT", d);
+    await sendMessage(chatId, "🏨 قیمت هتل هر بزرگسال / هر شب را وارد کنید:");
+  }
+}
+
 async function finishAirCalc(
   chatId,
   data,
@@ -3157,8 +3168,7 @@ async function manualText(
       await saveSession(chatId, "MAN_AIR_TICKET_CHILD_OUT", {...next, ticketInfantOutbound: 0, ticketInfantReturn: 0});
       await sendMessage(chatId, "👧 مبلغ بلیت رفت هر کودک ۲ تا کمتر از ۱۲ سال را وارد کنید:");
     } else {
-      await saveSession(chatId, "MAN_AIR_PAYMENT", {...next, ticketChildOutbound: 0, ticketChildReturn: 0, ticketInfantOutbound: 0, ticketInfantReturn: 0});
-      await sendMessage(chatId, "🏨 قیمت هتل هر بزرگسال / هر شب را وارد کنید:");
+      await continueAirCampaignPricing(chatId, {...next, ticketChildOutbound: 0, ticketChildReturn: 0, ticketInfantOutbound: 0, ticketInfantReturn: 0});
     }
     return true;
   }
@@ -3175,8 +3185,7 @@ async function manualText(
       await saveSession(chatId, "MAN_AIR_TICKET_CHILD_OUT", next);
       await sendMessage(chatId, "👧 مبلغ بلیت رفت هر کودک ۲ تا کمتر از ۱۲ سال را وارد کنید:");
     } else {
-      await saveSession(chatId, "MAN_AIR_PAYMENT", { ...next, ticketChildOutbound: 0, ticketChildReturn: 0 });
-      await sendMessage(chatId, "🏨 قیمت هتل هر بزرگسال / هر شب را وارد کنید:");
+      await continueAirCampaignPricing(chatId, { ...next, ticketChildOutbound: 0, ticketChildReturn: 0 });
     }
     return true;
   }
@@ -3196,8 +3205,13 @@ async function manualText(
       await sendMessage(chatId, "❌ مبلغ بلیت برگشت کودک صحیح نیست.");
       return true;
     }
-    await saveSession(chatId, "MAN_AIR_PAYMENT", {...d, ticketChildReturn: v});
-    await sendMessage(chatId, "🏨 قیمت هتل هر بزرگسال / هر شب را وارد کنید.\nمحاسبه خودکار هتل: زیر ۳ سال رایگان، ۳ تا زیر ۵ سال نیم‌بها، ۵ سال به بالا کامل.");
+    await continueAirCampaignPricing(chatId, {...d, ticketChildReturn: v});
+    return true;
+  }
+
+  if (d.type === "AIR" && s.state === "MAN_AIR_CAMPAIGN_PROFIT") {
+    if (v < 2500000 || v > 3000000) { await sendMessage(chatId, "❌ سود باید بین ۲٬۵۰۰٬۰۰۰ تا ۳٬۰۰۰٬۰۰۰ تومان باشد."); return true; }
+    await finishAirCalc(chatId, d, d.paymentType === "snappay" ? "snappay" : "cash", v);
     return true;
   }
 
@@ -3209,12 +3223,8 @@ async function manualText(
     const nextData = {...d, hotelAdult: v};
 
     if (d.requestCode) {
-      if (d.paymentType === "loan") {
-        await saveSession(chatId, "MAN_AIR_LOAN_PROFIT", nextData);
-        await sendMessage(chatId, "💎 سود طرح نارون برای هر نفر ۵٬۰۰۰٬۰۰۰ تومان است. لطفاً عدد ۵۰۰۰۰۰۰ را وارد کنید:");
-      } else {
-        await finishAirCalc(chatId, nextData, "cash", 3500000);
-      }
+      await saveSession(chatId, "MAN_AIR_CAMPAIGN_PROFIT", nextData);
+      await sendMessage(chatId, "📈 سود سفر برای هر نفر را وارد کنید (۲٬۵۰۰٬۰۰۰ تا ۳٬۰۰۰٬۰۰۰ تومان):");
     } else {
       await saveSession(chatId, "MAN_AIR_PAYMENT_SELECT", nextData);
       await sendMessage(chatId, "💳 نوع پرداخت را انتخاب کنید:", {

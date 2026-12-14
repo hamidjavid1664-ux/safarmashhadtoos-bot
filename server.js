@@ -5447,42 +5447,48 @@ async function handleCallback(
         d.nights || 0
       );
 
+    const savedHotelPrice = Number(d.hotelPricePerPersonPerNight || 0);
+    const selectedTrain = PRICING.getTrainsForRoute(d.route || "AHVAZ").find(t => t.key === trainKey);
+    const defaultPercent = Number(selectedTrain?.childTicketPercent || trainChildTicketPercentCache);
+    const hasHotelPrice = savedHotelPrice > 0;
+
     const nextState =
-      preAdults > 0 &&
-      preNights > 0
-        ? "RAIL_HOTEL"
+      preAdults > 0 && preNights > 0
+        ? (hasHotelPrice ? "RAIL_CHILD_PERCENT_INPUT" : "RAIL_HOTEL")
         : "RAIL_ADULTS";
 
-    await saveSession(
-      chatId,
-      nextState,
-      {
-        ...d,
-        trainKey,
-        berthOption
-      }
-    );
+    await saveSession(chatId, nextState, {
+      ...d, trainKey, berthOption,
+      ...(preAdults > 0 && preNights > 0 && hasHotelPrice
+        ? { childTicketPercent: defaultPercent, useCustomChildPercent: false }
+        : {})
+    });
 
-    if (
-      preAdults > 0 &&
-      preNights > 0
-    ) {
-      await sendMessage(
-        chatId,
-        `${berthText}
+    if (preAdults > 0 && preNights > 0) {
+      if (hasHotelPrice) {
+        await sendMessage(chatId, `${berthText}
+
+👨 تعداد بزرگسال: ${preAdults}
+🌙 تعداد شب: ${preNights}
+🏨 هتل انتخابی: ${d.hotelName || "ثبت‌شده در درخواست"}
+💰 نرخ هتل ثبت‌شده: ${money(savedHotelPrice)} تومان برای هر نفر / هر شب
+
+✅ قیمت هتل از درخواست مشتری دریافت شد و نیازی به ورود مجدد نیست.
+🎫 نرخ کودک این قطار: ${defaultPercent}٪
+
+برای استفاده از نرخ ثبت‌شده کودک عدد ۰ یا برای درصد دلخواه عددی بین ۱ تا ۱۰۰ را وارد کنید:`);
+      } else {
+        await sendMessage(chatId, `${berthText}
 
 👨 تعداد بزرگسال: ${preAdults}
 🌙 تعداد شب: ${preNights}
 
-🏨 قیمت هتل هر نفر / هر شب را وارد کنید:`
-      );
+🏨 قیمت هتل هر نفر / هر شب را وارد کنید:`);
+      }
     } else {
-      await sendMessage(
-        chatId,
-        `${berthText}
+      await sendMessage(chatId, `${berthText}
 
-👨 تعداد بزرگسال را وارد کنید:`
-      );
+👨 تعداد بزرگسال را وارد کنید:`);
     }
 
     return;

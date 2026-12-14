@@ -1658,9 +1658,19 @@ async function submitRequest(chatId) {
     d.national_code ||
     "";
 
+  const hotelRate = Number(d.hotelPricePerPersonPerNight || 0);
+  const nights = Number(d.nights || 0);
+  const adults = Number(d.adults || 0);
+  const ageGroupsPresent = [d.child2to3, d.child3to5, d.child5to12].some(value => value !== undefined);
+  const halfHotelChildren = ageGroupsPresent ? Number(d.child3to5 || 0) : Number(d.children || 0);
+  const fullHotelChildren = ageGroupsPresent ? Number(d.child5to12 || 0) : 0;
+  const hotelTotalOverride = hotelRate > 0 && nights > 0
+    ? Math.round(hotelRate * nights * (adults + halfHotelChildren * 0.5 + fullHotelChildren))
+    : 0;
   const payload = {
     ...d,
-    nationalCode
+    nationalCode,
+    hotelTotalOverride
   };
 
   await pool.query(

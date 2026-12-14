@@ -3940,7 +3940,7 @@ async function handleMessage(
     .replace(/[۰-۹]/g, digit => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
     .replace(/[٠-٩]/g, digit => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
     .replace(/\s+/g, "");
-  if (!isAdmin(chatId) && campaignCode === "10" &&
+  if (campaignCode === "10" &&
       (!session || session.state === "MAIN" || session.state === "TOUR_MENU")) {
     await sendMessage(
       chatId,

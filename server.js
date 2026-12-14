@@ -3941,7 +3941,7 @@ async function handleMessage(
     .replace(/[٠-٩]/g, digit => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
     .replace(/\s+/g, "");
   if (!isAdmin(chatId) && campaignCode === "10" &&
-      (!session || session.state === "MAIN")) {
+      (!session || session.state === "MAIN" || session.state === "TOUR_MENU")) {
     await sendMessage(
       chatId,
       "🎉 کمپین ویژه آفری دی‌ماه ۱۴۰۵ شهر بهشت\n\n" +

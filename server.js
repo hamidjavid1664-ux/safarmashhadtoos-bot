@@ -2972,20 +2972,16 @@ async function railText(
       return true;
     }
 
-    await saveSession(
-      chatId,
-      "RAIL_HOTEL",
-      {
-        ...d,
-        nights: v
-      }
-    );
-
-    await sendMessage(
-      chatId,
-      "🏨 قیمت هتل هر نفر / هر شب را وارد کنید.\nمثال: ۲۲۰۰۰۰۰"
-    );
-
+    const next = { ...d, nights: v };
+    if (Number(next.hotelPricePerPersonPerNight || 0) > 0 && Number(next.hotelTotalOverride || 0) > 0) {
+      const selectedTrain = PRICING.getTrainsForRoute(next.route || "AHVAZ").find(t => t.key === next.trainKey);
+      const defaultPercent = Number(selectedTrain?.childTicketPercent || trainChildTicketPercentCache);
+      await saveSession(chatId, "RAIL_CHILD_PERCENT_INPUT", { ...next, childTicketPercent: defaultPercent, useCustomChildPercent: false });
+      await sendMessage(chatId, "🏨 هتل انتخاب‌شده: " + (next.hotelName || "ثبت‌شده") + "\n💰 جمع هتل ذخیره‌شده: " + money(next.hotelTotalOverride) + " تومان\n\n🎫 نرخ کودک این قطار: " + defaultPercent + "٪. برای استفاده از نرخ ثبت‌شده، عدد ۰ را بفرستید؛ یا درصد دلخواه ۱ تا ۱۰۰ را وارد کنید.");
+    } else {
+      await saveSession(chatId, "RAIL_HOTEL", next);
+      await sendMessage(chatId, "🏨 قیمت هتل هر نفر / هر شب را وارد کنید.\nمثال: ۲۲۰۰۰۰۰");
+    }
     return true;
   }
 
@@ -3021,21 +3017,27 @@ async function railText(
     if (v === 0) {
       const selectedTrain = PRICING.getTrainsForRoute(d.route || "AHVAZ").find(t => t.key === d.trainKey);
       next = { ...d, childTicketPercent: Number(selectedTrain?.childTicketPercent || trainChildTicketPercentCache), useCustomChildPercent: false };
-      await saveSession(chatId, "RAIL_PAYMENT", next);
-      await sendMessage(chatId, "✅ نرخ ثبت‌شده همین قطار برای بزرگسال، کودک و نوزاد استفاده می‌شود. نوع محاسبه را انتخاب کنید:", { inline_keyboard: [
-        [{ text: "💵 نقدی", callback_data: "RAIL_PAYMENT_CASH" }, { text: "🌳 وام طرح نارون", callback_data: "RAIL_PAYMENT_LOAN" }],
-        [{ text: "🔙 خروج", callback_data: "ADMIN_CALC_EXIT" }]
-      ] });
+      await saveSession(chatId, "RAIL_PROFIT_INPUT", next);
+      await sendMessage(chatId, "📈 سود سفر به‌ازای هر نفر را وارد کنید (بین ۲٬۵۰۰٬۰۰۰ تا ۳٬۰۰۰٬۰۰۰ تومان):");
       return true;
     }
     trainChildTicketPercentCache = v;
     await pool.query(`INSERT INTO narvan_settings (setting_key, setting_value, updated_at) VALUES ($1, $2, NOW()) ON CONFLICT (setting_key) DO UPDATE SET setting_value=EXCLUDED.setting_value, updated_at=NOW()`, ["train_child_ticket_percent", String(v)]);
     next = { ...d, childTicketPercent: v, useCustomChildPercent: true };
-    await saveSession(chatId, "RAIL_PAYMENT", next);
-    await sendMessage(chatId, `✅ درصد دلخواه کودک روی ${v}٪ ذخیره شد. نوع محاسبه را انتخاب کنید:`, { inline_keyboard: [
-      [{ text: "💵 نقدی", callback_data: "RAIL_PAYMENT_CASH" }, { text: "🌳 وام طرح نارون", callback_data: "RAIL_PAYMENT_LOAN" }],
-      [{ text: "🔙 خروج", callback_data: "ADMIN_CALC_EXIT" }]
-    ] });
+    await saveSession(chatId, "RAIL_PROFIT_INPUT", next);
+    await sendMessage(chatId, "✅ درصد دلخواه کودک روی " + v + "٪ ذخیره شد.\n\n📈 سود سفر به‌ازای هر نفر را وارد کنید (بین ۲٬۵۰۰٬۰۰۰ تا ۳٬۰۰۰٬۰۰۰ تومان):");
+    return true;
+  }
+
+  if (s.state === "RAIL_PROFIT_INPUT") {
+    if (v < 2500000 || v > 3000000) {
+      await sendMessage(chatId, "❌ سود هر نفر باید بین ۲٬۵۰۰٬۰۰۰ تا ۳٬۰۰۰٬۰۰۰ تومان باشد.");
+      return true;
+    }
+    await saveSession(chatId, "RAIL_PAYMENT", { ...d, manualProfit: v });
+    await sendMessage(chatId, "✅ سود ثبت شد. برای محاسبه نهایی دکمه زیر را بزنید:", {
+      inline_keyboard: [[{ text: "🧮 محاسبه نهایی تور", callback_data: "RAIL_PAYMENT_CASH" }], [{ text: "🔙 خروج", callback_data: "ADMIN_CALC_EXIT" }]]
+    });
     return true;
   }
 
@@ -5169,7 +5171,10 @@ async function handleCallback(
         paymentType:
           p.paymentType ||
           rq.payment_type ||
-          "cash"
+          "cash",
+        hotelName: p.hotelName || "",
+        hotelPricePerPersonPerNight: Number(p.hotelPricePerPersonPerNight || 0),
+        hotelTotalOverride: Number(p.hotelTotalOverride || 0)
       }
     );
 

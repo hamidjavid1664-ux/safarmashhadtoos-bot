@@ -2102,7 +2102,7 @@ async function finishPassengerList(chatId, data) {
   const good = Array.isArray(data.passengers) ? data.passengers : [];
 
   if (!good.length) {
-    await sendMessage(chatId, "❌ هنوز هیچ مسآفری ثبت نشده است.");
+    await sendMessage(chatId, "❌ هنوز هیچ مسافری ثبت نشده است.");
     return false;
   }
 

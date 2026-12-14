@@ -233,9 +233,12 @@ function calculateRailTour(data) {
   const child3to5HotelTotal = halfHotelChildren * childHotelHalf;
   const child5to12HotelTotal = fullHotelChildren * childHotelFull;
   // نرخ نوزاد برای سه قطار شیراز از نرخ‌های واقعی ثبت شده است؛ هزینه صدور برای هر عضو جداگانه لحاظ می‌شود.
+  const hotelCost = data.hotelTotalOverride !== undefined && data.hotelTotalOverride !== null
+    ? Math.max(0, toNumber(data.hotelTotalOverride))
+    : adultHotelTotal + childHotelCost;
   const adultsTotal = adultTicketTotal + adultHotelTotal;
   const childrenTotal = childTicketCost + childHotelCost + infantTicketCost;
-  const netPurchaseTotal = adultsTotal + childrenTotal;
+  const netPurchaseTotal = adultTicketTotal + childTicketCost + infantTicketCost + hotelCost;
   const profitPerPerson = paymentType === "loan" ? SETTINGS.RAIL_LOAN_PROFIT : SETTINGS.RAIL_CASH_PROFIT;
   const totalProfit = profitPerPerson * totalPassengers;
   // در طرح نارون، سود تور و سود رزرو فقط هتل هرگز با هم جمع نمی‌شوند.
@@ -250,7 +253,7 @@ function calculateRailTour(data) {
   }
   return { route, trainKey, routeInfo: train, adults, infants, child2to3, child3to5, child5to12, children, totalPassengers, nights, hotelPrice, childTicketPercent, infantTicketPercent: Number(train.infantTicketPercent || 0), privateCompartment, compartmentPlan, privateCompartmentFee,
     ticket: { oneWay: train.ticket, childOneWay: childTicketOneWay, infantOneWay: infantTicketOneWay, issueFeeOneWay: issueOneWay, adultRoundTrip, childRoundTrip, infantRoundTrip, adultTrainNet, childTrainNet, infantTrainNet, adultTicketTotal, child2to3TicketTotal, child3to5TicketTotal, child5to12TicketTotal, childTicketCost, infantTicketCost },
-    hotel: { adultHotel, childHotel: childHotelHalf, freeHotelChildren, halfHotelChildren, fullHotelChildren, adultHotelTotal, child2to3HotelTotal, child3to5HotelTotal, child5to12HotelTotal, childHotelCost, hotelCost: adultHotelTotal + childHotelCost },
+    hotel: { adultHotel, childHotel: childHotelHalf, freeHotelChildren, halfHotelChildren, fullHotelChildren, adultHotelTotal, child2to3HotelTotal, child3to5HotelTotal, child5to12HotelTotal, childHotelCost, hotelCost },
     adultsTotal, childrenTotal, infantTicketCost, netPurchaseTotal, profitPerPerson, totalProfit, hotelProfit, hotelPayingPersonEquivalents, finalPrice, paymentType, customerCash, loanAmount, loanEligible, loanIneligibleReason, allowNarvanOverLimit: Boolean(data.allowNarvanOverLimit),
     cashPercentActual: finalPrice ? (customerCash / finalPrice) * 100 : 0, loanPercentActual: finalPrice ? (loanAmount / finalPrice) * 100 : 0 };
 }
@@ -338,7 +341,10 @@ function calculateManualTour(data) {
   const childTicketTotal = children * childTicket;
   const infantTicketTotal = infants * infantTicket;
   const ticketTotal = adultTicketTotal + childTicketTotal + infantTicketTotal;
-  const hotelTotal = nights * (adults * hotelAdult + legacyHalfChildren * hotelAdult * 0.5 + fullChildren * hotelAdult);
+  const calculatedHotelTotal = nights * (adults * hotelAdult + legacyHalfChildren * hotelAdult * 0.5 + fullChildren * hotelAdult);
+  const hotelTotal = data.hotelTotalOverride !== undefined && data.hotelTotalOverride !== null
+    ? Math.max(0, toNumber(data.hotelTotalOverride))
+    : calculatedHotelTotal;
   const netPurchaseTotal = ticketTotal + hotelTotal + busRental;
   // قانون ثابت نارون: سود تور برای هر نفر دقیقاً ۵ میلیون تومان است؛
   // این مبلغ به نسبت‌های ۷۰/۳۰ وابسته نیست و ورودی دستی نمی‌تواند آن را تغییر دهد.

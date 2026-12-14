@@ -5743,7 +5743,11 @@ ${e.message}`
         child5to12: Number(p.child5to12 || 0),
         children: Number(p.children || 0),
         nights: Number(p.nights || 0),
-        paymentType: p.paymentType || rq.payment_type || "cash"
+        paymentType: p.paymentType || rq.payment_type || "cash",
+        hotelName: p.hotelName || "",
+        hotelAdult: Number(p.hotelPricePerPersonPerNight || 0),
+        hotelPricePerPersonPerNight: Number(p.hotelPricePerPersonPerNight || 0),
+        hotelTotalOverride: Number(p.hotelTotalOverride || 0)
       }
     );
 
@@ -5780,7 +5784,7 @@ ${e.message}`
     const rq = rr.rows[0];
     const p = rq.payload || {};
 
-    await saveSession(chatId, "MAN_BUS_HOTEL", {
+    await saveSession(chatId, "MAN_BUS_TICKET", {
       type: "BUS",
       requestCode: code,
       applicantName: rq.applicant_name || "",
@@ -5794,8 +5798,10 @@ ${e.message}`
       children: Number(p.children || 0),
       nights: Number(p.nights || 0),
       paymentType: p.paymentType || rq.payment_type || "cash",
-      busTicketRoundTrip: 4000000,
-      ticketAdult: 4000000,
+      hotelName: p.hotelName || "",
+      hotelAdult: Number(p.hotelPricePerPersonPerNight || 0),
+      hotelPricePerPersonPerNight: Number(p.hotelPricePerPersonPerNight || 0),
+      hotelTotalOverride: Number(p.hotelTotalOverride || 0),
       childPercent: 100,
       childHotelPercent: 50
     });

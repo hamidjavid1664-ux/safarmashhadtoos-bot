@@ -3939,7 +3939,7 @@ async function handleMessage(
   const campaignCode = incomingText
     .replace(/[۰-۹]/g, digit => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
     .replace(/[٠-٩]/g, digit => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
-    .replace(/\\s+/g, "");
+    .replace(/\s+/g, "");
   if (!isAdmin(chatId) && campaignCode === "10" &&
       (!session || session.state === "MAIN")) {
     await sendMessage(

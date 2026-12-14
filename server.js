@@ -3231,14 +3231,9 @@ async function manualText(
       return true;
     }
     const nextData = {...d, hotelAdult: v};
-
     if (d.requestCode) {
-      if (d.paymentType === "loan") {
-        await saveSession(chatId, "MAN_AIR_LOAN_PROFIT", nextData);
-        await sendMessage(chatId, "💎 سود طرح نارون برای هر نفر ۵٬۰۰۰٬۰۰۰ تومان است. لطفاً عدد ۵۰۰۰۰۰۰ را وارد کنید:");
-      } else {
-        await finishAirCalc(chatId, nextData, "cash", 3500000);
-      }
+      await saveSession(chatId, "MAN_AIR_PROFIT", nextData);
+      await sendMessage(chatId, "📈 سود سفر به‌ازای هر نفر را وارد کنید (بین ۲٬۵۰۰٬۰۰۰ تا ۳٬۰۰۰٬۰۰۰ تومان):");
     } else {
       await saveSession(chatId, "MAN_AIR_PAYMENT_SELECT", nextData);
       await sendMessage(chatId, "💳 نوع پرداخت را انتخاب کنید:", {
@@ -3249,6 +3244,15 @@ async function manualText(
         ]
       });
     }
+    return true;
+  }
+
+  if (d.type === "AIR" && s.state === "MAN_AIR_PROFIT") {
+    if (v < 2500000 || v > 3000000) {
+      await sendMessage(chatId, "❌ سود هر نفر باید بین ۲٬۵۰۰٬۰۰۰ تا ۳٬۰۰۰٬۰۰۰ تومان باشد.");
+      return true;
+    }
+    await finishAirCalc(chatId, d, "cash", v);
     return true;
   }
 

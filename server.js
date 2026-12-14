@@ -2882,6 +2882,17 @@ async function railText(
       )
     );
 
+  if (s.state === "RAIL_MANUAL_PROFIT") {
+    if (v < 2500000 || v > 3000000) { await sendMessage(chatId, "❌ سود باید بین ۲٬۵۰۰٬۰۰۰ تا ۳٬۰۰۰٬۰۰۰ تومان باشد."); return true; }
+    const result = PRICING.calculateRailTour({ ...d, manualProfit: v, paymentType: d.paymentType === "snappay" ? "snappay" : "cash", childHotelPercent: 50, childTicketPercent: Number(d.childTicketPercent || trainChildTicketPercentCache), useCustomChildPercent: Boolean(d.useCustomChildPercent), berthOption: d.berthOption || "بدون اجاره" });
+    if (d.requestCode) await pool.query("UPDATE requests SET payload = payload || $2::jsonb, updated_at = NOW() WHERE request_code=$1", [d.requestCode, JSON.stringify({ calculation: result, totalCost: result.finalPrice, calculatedAt: new Date().toISOString() })]);
+    await saveSession(chatId, "ADMIN_CALC", { ...d, calculation: result });
+    let out = PRICING.formatRailCalculation(result);
+    if (d.requestCode) out += `\n\n🆔 درخواست: ${d.requestCode}\n👤 متقاضی: ${d.applicantName || ""}\n📱 تلفن: ${d.phone || ""}`;
+    await sendMessage(chatId, out, managerCalcMenu(Boolean(d.requestCode), d.requestCode || ""));
+    return true;
+  }
+
   if (
     s.state ===
     "RAIL_ADULTS"
@@ -2962,19 +2973,15 @@ async function railText(
       return true;
     }
 
-    await saveSession(
-      chatId,
-      "RAIL_HOTEL",
-      {
-        ...d,
-        nights: v
-      }
-    );
-
-    await sendMessage(
-      chatId,
-      "🏨 قیمت هتل هر نفر / هر شب را وارد کنید.\nمثال: ۲۲۰۰۰۰۰"
-    );
+    if (Number(d.hotelPricePerPersonPerNight || 0) > 0) {
+      const selectedTrain = PRICING.getTrainsForRoute(d.route || "AHVAZ").find(t => t.key === d.trainKey);
+      const defaultPercent = Number(selectedTrain?.childTicketPercent || trainChildTicketPercentCache);
+      await saveSession(chatId, "RAIL_CHILD_PERCENT_INPUT", { ...d, nights: v, childTicketPercent: defaultPercent, useCustomChildPercent: false });
+      await sendMessage(chatId, `🏨 هتل انتخابی ${d.hotelName || "مشتری"} و نرخ آن از درخواست دریافت شد؛ نیازی به ورود دوباره مبلغ هتل نیست.\n🎫 نرخ کودک قطار ${defaultPercent}٪ است. برای نرخ ثبت‌شده عدد ۰ یا درصد دلخواه ۱ تا ۱۰۰ را وارد کنید.`);
+    } else {
+      await saveSession(chatId, "RAIL_HOTEL", { ...d, nights: v });
+      await sendMessage(chatId, "🏨 قیمت هتل هر نفر / هر شب را وارد کنید.\nمثال: ۲۲۰۰۰۰۰");
+    }
 
     return true;
   }
@@ -3012,20 +3019,24 @@ async function railText(
       const selectedTrain = PRICING.getTrainsForRoute(d.route || "AHVAZ").find(t => t.key === d.trainKey);
       next = { ...d, childTicketPercent: Number(selectedTrain?.childTicketPercent || trainChildTicketPercentCache), useCustomChildPercent: false };
       await saveSession(chatId, "RAIL_PAYMENT", next);
-      await sendMessage(chatId, "✅ نرخ ثبت‌شده همین قطار برای بزرگسال، کودک و نوزاد استفاده می‌شود. نوع محاسبه را انتخاب کنید:", { inline_keyboard: [
-        [{ text: "💵 نقدی", callback_data: "RAIL_PAYMENT_CASH" }, { text: "🌳 وام طرح نارون", callback_data: "RAIL_PAYMENT_LOAN" }],
-        [{ text: "🔙 خروج", callback_data: "ADMIN_CALC_EXIT" }]
-      ] });
+      if (next.requestCode) {
+        await saveSession(chatId, "RAIL_MANUAL_PROFIT", next);
+        await sendMessage(chatId, "📈 سود سفر برای هر نفر را وارد کنید (۲٬۵۰۰٬۰۰۰ تا ۳٬۰۰۰٬۰۰۰ تومان):");
+      } else {
+        await sendMessage(chatId, "نوع محاسبه را از منوی محاسبات مدیر انتخاب کنید.");
+      }
       return true;
     }
     trainChildTicketPercentCache = v;
     await pool.query(`INSERT INTO narvan_settings (setting_key, setting_value, updated_at) VALUES ($1, $2, NOW()) ON CONFLICT (setting_key) DO UPDATE SET setting_value=EXCLUDED.setting_value, updated_at=NOW()`, ["train_child_ticket_percent", String(v)]);
     next = { ...d, childTicketPercent: v, useCustomChildPercent: true };
     await saveSession(chatId, "RAIL_PAYMENT", next);
-    await sendMessage(chatId, `✅ درصد دلخواه کودک روی ${v}٪ ذخیره شد. نوع محاسبه را انتخاب کنید:`, { inline_keyboard: [
-      [{ text: "💵 نقدی", callback_data: "RAIL_PAYMENT_CASH" }, { text: "🌳 وام طرح نارون", callback_data: "RAIL_PAYMENT_LOAN" }],
-      [{ text: "🔙 خروج", callback_data: "ADMIN_CALC_EXIT" }]
-    ] });
+    if (next.requestCode) {
+      await saveSession(chatId, "RAIL_MANUAL_PROFIT", next);
+      await sendMessage(chatId, `✅ درصد کودک ${v}٪ ثبت شد. سود سفر برای هر نفر را وارد کنید (۲٬۵۰۰٬۰۰۰ تا ۳٬۰۰۰٬۰۰۰ تومان):`);
+    } else {
+      await sendMessage(chatId, `✅ درصد دلخواه کودک روی ${v}٪ ذخیره شد.`);
+    }
     return true;
   }
 
@@ -5178,6 +5189,8 @@ async function handleCallback(
           Number(
             p.nights || 0
           ),
+        hotelPricePerPersonPerNight: Number(p.hotelPricePerPersonPerNight || 0),
+        hotelName: p.hotelName || "",
 
         paymentType:
           p.paymentType ||

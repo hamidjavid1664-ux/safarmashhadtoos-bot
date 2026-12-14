@@ -239,7 +239,9 @@ function calculateRailTour(data) {
   const adultsTotal = adultTicketTotal + adultHotelTotal;
   const childrenTotal = childTicketCost + childHotelCost + infantTicketCost;
   const netPurchaseTotal = adultTicketTotal + childTicketCost + infantTicketCost + hotelCost;
-  const profitPerPerson = paymentType === "loan" ? SETTINGS.RAIL_LOAN_PROFIT : SETTINGS.RAIL_CASH_PROFIT;
+  const profitPerPerson = data.manualProfit !== undefined && data.manualProfit !== null && data.manualProfit !== ""
+    ? toNumber(data.manualProfit)
+    : (paymentType === "loan" ? SETTINGS.RAIL_LOAN_PROFIT : SETTINGS.RAIL_CASH_PROFIT);
   const totalProfit = profitPerPerson * totalPassengers;
   // در طرح نارون، سود تور و سود رزرو فقط هتل هرگز با هم جمع نمی‌شوند.
   // این تابع فقط برای تور ریلی است؛ سود آن نفری ۵ میلیون و سود هتل صفر است.

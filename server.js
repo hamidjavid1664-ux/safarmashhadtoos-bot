@@ -2102,7 +2102,7 @@ async function finishPassengerList(chatId, data) {
   const good = Array.isArray(data.passengers) ? data.passengers : [];
 
   if (!good.length) {
-    await sendMessage(chatId, "❌ هنوز هیچ مسافری ثبت نشده است.");
+    await sendMessage(chatId, "❌ هنوز هیچ مسآفری ثبت نشده است.");
     return false;
   }
 
@@ -3351,6 +3351,15 @@ async function manualText(
     return true;
   }
 
+  /* درخواست ثبت‌شده مشتری: ورود مبلغ واقعی بلیت، بدون ورود مجدد هزینه هتل */
+  if (d.type === "BUS" && s.state === "MAN_BUS_TICKET") {
+    if (v <= 0) { await sendMessage(chatId, "❌ مبلغ بلیت رفت و برگشت صحیح نیست."); return true; }
+    const nextData = { ...d, ticketAdult: v, busTicketRoundTrip: v, childPercent: 100, childHotelPercent: 50 };
+    await saveSession(chatId, "MAN_BUS_PROFIT", nextData);
+    await sendMessage(chatId, "📈 سود سفر برای هر نفر را وارد کنید (۲٬۵۰۰٬۰۰۰ تا ۳٬۰۰۰٬۰۰۰ تومان):");
+    return true;
+  }
+
   /* محاسبه اتوبوسی: هتل */
   if (d.type === "BUS" && s.state === "MAN_BUS_HOTEL") {
     if (v <= 0) {
@@ -3396,19 +3405,23 @@ async function manualText(
 
   /* محاسبه اتوبوسی: سود نقدی */
   if (d.type === "BUS" && s.state === "MAN_BUS_PROFIT") {
-    if (v < 0) {
+    if (d.requestCode && (v < 2500000 || v > 3000000)) {
+      await sendMessage(chatId, "❌ سود باید بین ۲٬۵۰۰٬۰۰۰ تا ۳٬۰۰۰٬۰۰۰ تومان باشد.");
+      return true;
+    }
+    if (!d.requestCode && v < 0) {
       await sendMessage(chatId, "❌ سود صحیح نیست.");
       return true;
     }
 
     const r = PRICING.calculateManualTour({
       ...d,
-      ticketAdult: 4000000,
+      ticketAdult: d.requestCode ? Number(d.ticketAdult || 0) : 4000000,
       childPercent: 100,
       childHotelPercent: 50,
       allowNarvanOverLimit: narvanOverLimitEnabledCache,
       manualProfit: v,
-      paymentType: "cash"
+      paymentType: d.requestCode && d.paymentType === "snappay" ? "snappay" : "cash"
     });
 
     if (d.requestCode) {
@@ -5730,6 +5743,9 @@ ${e.message}`
         child5to12: Number(p.child5to12 || 0),
         children: Number(p.children || 0),
         nights: Number(p.nights || 0),
+        hotelAdult: Number(p.hotelPricePerPersonPerNight || 0),
+        hotelPricePerPersonPerNight: Number(p.hotelPricePerPersonPerNight || 0),
+        hotelName: p.hotelName || "",
         paymentType: p.paymentType || rq.payment_type || "cash"
       }
     );
@@ -5767,7 +5783,7 @@ ${e.message}`
     const rq = rr.rows[0];
     const p = rq.payload || {};
 
-    await saveSession(chatId, "MAN_BUS_HOTEL", {
+    await saveSession(chatId, "MAN_BUS_TICKET", {
       type: "BUS",
       requestCode: code,
       applicantName: rq.applicant_name || "",
@@ -5780,16 +5796,17 @@ ${e.message}`
       child5to12: Number(p.child5to12 || 0),
       children: Number(p.children || 0),
       nights: Number(p.nights || 0),
+      hotelAdult: Number(p.hotelPricePerPersonPerNight || 0),
+      hotelPricePerPersonPerNight: Number(p.hotelPricePerPersonPerNight || 0),
+      hotelName: p.hotelName || "",
       paymentType: p.paymentType || rq.payment_type || "cash",
-      busTicketRoundTrip: 4000000,
-      ticketAdult: 4000000,
       childPercent: 100,
       childHotelPercent: 50
     });
 
     await sendMessage(
       chatId,
-      `🚌 محاسبه درخواست تور اتوبوسی\n\n🆔 درخواست: ${code}\n👤 متقاضی: ${rq.applicant_name || ""}\n👨 بزرگسال ۱۲ سال به بالا: ${Number(p.adults || 0)} نفر\n👶 نوزاد ۱۰ روزه تا زیر ۲ سال: ${Number(p.infants || 0)} نفر\n👧 کودک ۲ تا زیر ۳ سال: ${Number(p.child2to3 || 0)} نفر\n👧 کودک ۳ تا زیر ۵ سال: ${Number(p.child3to5 || 0)} نفر\n👦 کودک ۵ تا زیر ۱۲ سال: ${Number(p.child5to12 || 0)} نفر\n🌙 تعداد شب: ${Number(p.nights || 0)}\n🎫 بلیت رفت و برگشت هر صندلی: ۴٬۰۰۰٬۰۰۰ تومان\n\n🏨 قیمت هتل هر بزرگسال / هر شب را وارد کنید:`
+      `🚌 محاسبه درخواست تور اتوبوسی\n\n🆔 درخواست: ${code}\n👤 متقاضی: ${rq.applicant_name || ""}\n👨 بزرگسال ۱۲ سال به بالا: ${Number(p.adults || 0)} نفر\n👶 نوزاد ۱۰ روزه تا زیر ۲ سال: ${Number(p.infants || 0)} نفر\n👧 کودک ۲ تا زیر ۳ سال: ${Number(p.child2to3 || 0)} نفر\n👧 کودک ۳ تا زیر ۵ سال: ${Number(p.child3to5 || 0)} نفر\n👦 کودک ۵ تا زیر ۱۲ سال: ${Number(p.child5to12 || 0)} نفر\n🌙 تعداد شب: ${Number(p.nights || 0)}\n🏨 هتل انتخابی: ${p.hotelName || "ثبت نشده"}\n💰 نرخ هتل ثبت‌شده هر نفر / هر شب: ${money(p.hotelPricePerPersonPerNight || 0)} تومان\n\n🎫 قیمت واقعی بلیت رفت و برگشت هر نفر را وارد کنید:`
     );
 
     return;

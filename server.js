@@ -4,6 +4,7 @@ const path = require("path");
 const { Pool } = require("pg");
 const CONFIG = require("./config");
 const PRICING = require("./pricing");
+const Campaign = require("./campaign-dey-1405");
 const FoodModule = require("./food-module");
 
 const app = express();
@@ -617,10 +618,7 @@ function mainKeyboard() {
       ],
       [
         {
-          text: "💎 طرح الماس شهر بهشت"
-        },
-        {
-          text: "🌳 طرح نارون"
+          text: "🌟 کمپین آف دی‌ماه"
         }
       ],
       [
@@ -683,18 +681,6 @@ function tourMenu() {
         {
           text: "🚌 تور اتوبوسی",
           callback_data: "TOUR_BUS"
-        }
-      ],
-      [
-        {
-          text: "🚍 کاروان اتوبوسی",
-          callback_data: "TOUR_CARAVAN_BUS"
-        }
-      ],
-      [
-        {
-          text: "🚆 کاروان ریلی",
-          callback_data: "TOUR_CARAVAN_RAIL"
         }
       ],
       [
@@ -1221,23 +1207,13 @@ async function askChildAge(chatId, data) {
  * =========================================================
  */
 
-async function startTour(
-  chatId,
-  type
-) {
-  await saveSession(
+async function startTour(chatId, type) {
+  await saveSession(chatId, "TOUR_HOTEL_PICK", { tourType: type });
+  await sendMessage(
     chatId,
-    "TOUR_DATE_IN",
-    {
-      tourType: type
-    }
+    `🌟 کمپین آف دی‌ماه ۱۴۰۵\n\n${TOUR_NAMES[type]}\n\nابتدا هتل موردنظر را انتخاب کنید. قیمت‌ها برای هر نفر و هر شب هستند:`,
+    Campaign.hotelKeyboard()
   );
-
-  await sendMessage(chatId, `📋 ${TOUR_NAMES[type]}
-
-برای ثبت سریع‌تر، تاریخ ورود و خروج را از تقویم شمسی انتخاب کنید.`);
-  const now = todayJalali().split("/").map(Number);
-  await showTourCalendar(chatId, "IN", now[0], now[1], { tourType: type });
 }
 
 async function askTourOut(
@@ -1308,42 +1284,15 @@ async function askChildren(
   await sendMessage(chatId, "👶 تعداد کل فرزندان زیر ۱۲ سال را وارد کنید (شامل نوزادان).\nاگر فرزندی ندارید، ۰ بفرستید.", backKeyboard());
 }
 
-async function askPayment(
-  chatId,
-  d
-) {
-  await saveSession(
-    chatId,
-    "TOUR_PAYMENT",
-    d
-  );
-
-  await sendMessage(
-    chatId,
-    "💳 نوع پرداخت را انتخاب کنید:",
-    {
-      inline_keyboard: [
-        [
-          {
-            text: "💵 پرداخت نقدی",
-            callback_data: "TOUR_PAYMENT_CASH"
-          }
-        ],
-        ...(narvanEnabledCache ? [[
-          {
-            text: "🌳 وام طرح نارون",
-            callback_data: "TOUR_PAYMENT_LOAN"
-          }
-        ]] : []),
-        [
-          {
-            text: "🔙 بازگشت",
-            callback_data: "TOUR_BACK"
-          }
-        ]
-      ]
-    }
-  );
+async function askPayment(chatId, d) {
+  await saveSession(chatId, "TOUR_PAYMENT", d);
+  await sendMessage(chatId, "💳 روش پرداخت را انتخاب کنید:", {
+    inline_keyboard: [
+      [{ text: "📲 اسنپ‌پی + پرداخت مانده نقدی", callback_data: "TOUR_PAYMENT_SNAPPAY" }],
+      [{ text: "💵 پرداخت کامل نقدی", callback_data: "TOUR_PAYMENT_CASH" }],
+      [{ text: "🔙 بازگشت", callback_data: "TOUR_BACK" }]
+    ]
+  });
 }
 
 async function askName(
@@ -3983,10 +3932,7 @@ async function handleMessage(
   /*
    * تورهای مشهد
    */
-  if (
-    text ===
-    "🚌 تورهای مشهد"
-  ) {
+  if (text === "🚌 تورهای مشهد" || text === "🌟 کمپین آف دی‌ماه") {
     await saveSession(
       chatId,
       "TOUR_MENU",
@@ -3995,7 +3941,7 @@ async function handleMessage(
 
     await sendMessage(
       chatId,
-      "🚌 تورهای مشهد\n\nنوع سفر را انتخاب کنید:",
+      "🌟 کمپین آف دی‌ماه ۱۴۰۵\n\nیکی از روش‌های سفر را انتخاب کنید:",
       tourMenu()
     );
 
@@ -4095,44 +4041,8 @@ async function handleMessage(
   /*
    * طرح الماس
    */
-  if (text === "💎 طرح الماس شهر بهشت") {
-    await sendDiamondPlan(chatId);
-    return;
-  }
-
-  if (text === "🌳 طرح نارون") {
-    const narvanKeyboard = [];
-    if (narvanEnabledCache) {
-      narvanKeyboard.push([{ text: "📲 نصب کیوبانک مهر", url: "https://qbank24.ir/downloads" }]);
-      narvanKeyboard.push([{ text: "🤖 دانلود کیوبانک برای اندروید", url: "https://mehr-apps.hot.ir-central1.arvanstorage.ir/Qbank_8.0.5.apk?versionId=" }]);
-    }
-    narvanKeyboard.push([{ text: "🚌 مشاهده تورها و محاسبه هزینه", callback_data: "NARVAN_TOURS" }]);
-    narvanKeyboard.push([{ text: "🔙 بازگشت به منوی اصلی", callback_data: "NARVAN_BACK" }]);
-    const narvanCaption = narvanEnabledCache
-      ? `🌳 طرح نارون شهر بهشت
-
-با طرح نارون، بخشی از هزینه سفر خانوادگی شما در قالب وام تأمین می‌شود.
-
-💰 تا ۵۰ میلیون تومان هزینه تور: ۲۰ میلیون تومان وام
-💰 بیشتر از ۵۰ تا ۷۰ میلیون تومان: ۳۰ میلیون تومان وام
-💰 بیشتر از ۷۰ تا ۱۰۰ میلیون تومان: ۴۰ میلیون تومان وام
-
-📅 بازپرداخت: ۱۸ ماهه
-📊 سود: ۴٪ کل دوره بازپرداخت
-
-💚 شهر بهشت؛ سفر هوشمندانه به مشهد مقدس`
-      : `🌳 طرح نارون شهر بهشت
-
-⏸️ طرح وام نارون فعلاً غیرفعال است.
-در حال حاضر امکان مشاهده تورها و ثبت سفر به‌صورت نقدی وجود دارد.
-
-💚 شهر بهشت؛ سفر هوشمندانه به مشهد مقدس`;
-    await sendPhoto(
-      chatId,
-      "https://safarmashhadtoos-bot.onrender.com/narvan-poster.png",
-      narvanCaption,
-      { inline_keyboard: narvanKeyboard }
-    );
+  if (text === "💎 طرح الماس شهر بهشت" || text === "🌳 طرح نارون") {
+    await sendMessage(chatId, "این طرح‌ها از گزینه‌های فعال ثبت سفارش خارج شده‌اند. برای رزرو از کمپین آف دی‌ماه استفاده کنید.", mainKeyboard());
     return;
   }
 
@@ -4781,6 +4691,29 @@ async function handleCallback(
     return;
   }
 
+  if (data.startsWith("CAMPAIGN_HOTEL:")) {
+    const current = await getSession(chatId);
+    if (!current || current.state !== "TOUR_HOTEL_PICK") {
+      await sendMessage(chatId, "این انتخاب منقضی شده است. لطفاً درخواست سفر را از ابتدا آغاز کنید.");
+      return;
+    }
+    const hotel = Campaign.HOTELS[data.split(":")[1]];
+    if (!hotel) {
+      await sendMessage(chatId, "هتل انتخاب‌شده معتبر نیست.", Campaign.hotelKeyboard());
+      return;
+    }
+    const tourData = {
+      ...(current.data || {}),
+      hotelId: hotel.id,
+      hotelName: hotel.name,
+      hotelPricePerPersonPerNight: hotel.pricePerPersonPerNight
+    };
+    await sendMessage(chatId, Campaign.hotelDescription(hotel));
+    const now = todayJalali().split("/").map(Number);
+    await showTourCalendar(chatId, "IN", now[0], now[1], tourData);
+    return;
+  }
+
   if (
     data.startsWith("TOUR_")
   ) {
@@ -4802,27 +4735,12 @@ async function handleCallback(
     /*
      * انتخاب پرداخت
      */
-    if (
-      data ===
-        "TOUR_PAYMENT_CASH" ||
-      data ===
-        "TOUR_PAYMENT_LOAN"
-    ) {
-      if (data === "TOUR_PAYMENT_LOAN" && !narvanEnabledCache) {
-        await sendMessage(chatId, "⛔ وام طرح نارون در حال حاضر غیرفعال است. لطفاً پرداخت نقدی را انتخاب کنید.", mainKeyboard());
-        return;
-      }
-      const s =
-        await getSession(
-          chatId
-        );
-
+    if (data === "TOUR_PAYMENT_CASH" || data === "TOUR_PAYMENT_SNAPPAY") {
+      const s = await getSession(chatId);
       if (!s) return;
-
       const tourData = {
         ...s.data,
-        paymentType:
-          data === "TOUR_PAYMENT_LOAN" ? "loan" : "cash"
+        paymentType: data === "TOUR_PAYMENT_SNAPPAY" ? "snappay" : "cash"
       };
       const savedProfile = await getCustomerProfile(chatId);
       if (savedProfile) {

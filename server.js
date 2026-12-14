@@ -1390,10 +1390,12 @@ async function showConfirm(
 👧 کودک ۲ تا زیر ۳ سال: ${d.child2to3 || 0} نفر
 👧 کودک ۳ تا زیر ۵ سال: ${d.child3to5 || 0} نفر
 👦 کودک ۵ تا زیر ۱۲ سال: ${d.child5to12 || 0} نفر
+🏨 هتل انتخابی: ${d.hotelName || "در انتظار انتخاب مدیر"}
+💰 نرخ هتل: ${d.hotelPricePerPersonPerNight ? money(d.hotelPricePerPersonPerNight) + " تومان / هر نفر / هر شب" : "طبق استعلام مدیر"}
 💳 پرداخت: ${
-    d.paymentType === "loan"
-      ? "🌳 وام طرح نارون"
-      : "💵 نقدی"
+    d.paymentType === "snappay"
+      ? "📲 اسنپ‌پی + مانده نقدی"
+      : "💵 پرداخت کامل نقدی"
   }
 👤 نام: ${
     d.applicantName
@@ -1718,6 +1720,8 @@ async function submitRequest(chatId) {
 👧 کودک ۲ تا زیر ۳ سال: ${d.child2to3 || 0}
 👧 کودک ۳ تا زیر ۵ سال: ${d.child3to5 || 0}
 👦 کودک ۵ تا زیر ۱۲ سال: ${d.child5to12 || 0}
+🏨 هتل: ${d.hotelName || "در انتظار انتخاب"}
+💰 نرخ هتل هر نفر / هر شب: ${d.hotelPricePerPersonPerNight ? money(d.hotelPricePerPersonPerNight) : "استعلام مدیر"} تومان
 💳 پرداخت: ${
       d.paymentType === "loan"
         ? "🌳 وام طرح نارون"
@@ -5067,6 +5071,8 @@ async function handleCallback(
           Number(
             p.nights || 0
           ),
+        hotelPricePerPersonPerNight: Number(p.hotelPricePerPersonPerNight || 0),
+        hotelName: p.hotelName || "",
 
         paymentType:
           p.paymentType ||

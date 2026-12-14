@@ -6143,10 +6143,24 @@ app.get(
     app.listen(
       CONFIG.PORT,
       "0.0.0.0",
-      () => {
+      async () => {
         console.log(
           `🚀 Server running on port ${CONFIG.PORT}`
         );
+
+        // Register the webhook for the currently configured Bale bot token.
+        const webhookUrl = `${PUBLIC_BASE_URL}/webhook`;
+        try {
+          const webhookResult = await bale("setWebhook", { url: webhookUrl });
+          if (webhookResult.result === true) {
+            console.log("✅ Bale webhook registered:", webhookUrl);
+          } else {
+            console.error("⚠️ Bale webhook registration returned an unexpected result:", webhookResult);
+          }
+        } catch (webhookError) {
+          console.error("❌ Bale webhook registration failed:", webhookError.message);
+        }
+
         setTimeout(runFeedbackScheduler, 15000);
         setInterval(runFeedbackScheduler, 30 * 60 * 1000);
       }

@@ -1044,6 +1044,7 @@ async function sendCalculatedAmountToCustomer(
     payload.calculation || {};
 
   const total = Number(
+    calc.finalPrice ??
     calc.finalCost ??
     calc.totalCost ??
     payload.totalCost ??
@@ -4702,9 +4703,7 @@ async function handleCallback(
 
   if (data === "NARVAN_TOURS") {
     await saveSession(chatId, "TOUR_MENU", {});
-    await sendMessage(chatId, narvanEnabledCache
-      ? "🚌 تورهای مشهد\n\nنوع سفر را انتخاب کنید؛ در صورت فعال بودن وام، گزینه طرح نارون در مرحله پرداخت نمایش داده می‌شود."
-      : "🚌 تورهای مشهد\n\n⏸️ وام طرح نارون فعلاً غیرفعال است. در حال حاضر سفرها فقط به‌صورت نقدی قابل محاسبه و ثبت هستند.", tourMenu());
+    await sendMessage(chatId, "🌟 کمپین آف دی‌ماه ۱۴۰۵\n\nنوع سفر را انتخاب کنید:", tourMenu());
     return;
   }
 

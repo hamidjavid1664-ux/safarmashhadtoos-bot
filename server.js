@@ -24,6 +24,30 @@ const pool = new Pool({
   ssl: { rejectUnauthorized: false }
 });
 
+// صف مستقل برای هر گفتگو؛ پیام‌های پیاپی یک مدیر نباید هم‌زمان
+// یک state مشترک را بخوانند و هر دو یک مرحله بعدی را ارسال کنند.
+const chatUpdateQueues = new Map();
+
+async function serializeChatUpdate(chatId, task) {
+  const key = String(chatId || "");
+  if (!key) return task();
+
+  const previous = chatUpdateQueues.get(key) || Promise.resolve();
+  let release;
+  const current = new Promise(resolve => { release = resolve; });
+  chatUpdateQueues.set(key, current);
+
+  await previous.catch(() => {});
+  try {
+    return await task();
+  } finally {
+    release();
+    if (chatUpdateQueues.get(key) === current) {
+      chatUpdateQueues.delete(key);
+    }
+  }
+}
+
 /*
  * =========================================================
  * نام انواع خدمات
@@ -6090,36 +6114,40 @@ app.post(
     res.sendStatus(200);
 
     try {
-      // شناسه پایدار هر آپدیت برای جلوگیری از اجرای دوباره پیام/دکمه.
       const update = req.body || {};
-      const updateKey = update.update_id != null
-        ? `update:${String(update.update_id)}`
-        : update.callback_query?.id
-          ? `callback:${String(update.callback_query.id)}`
-          : update.message?.message_id != null
-            ? `message:${String(update.message.chat?.id ?? update.message.sender?.id ?? "")}:${String(update.message.message_id)}`
-            : null;
+      const updateChatId = update.message
+        ? getChatId(update.message)
+        : update.callback_query
+          ? getChatId(update.callback_query.message || { from: update.callback_query.from })
+          : "";
 
-      if (updateKey) {
-        const claimed = await pool.query(
-          `INSERT INTO processed_webhook_updates(update_key)
-           VALUES($1) ON CONFLICT(update_key) DO NOTHING
-           RETURNING update_key`,
-          [updateKey]
-        );
-        if (claimed.rowCount === 0) {
-          console.log("↩️ Duplicate Bale update ignored:", updateKey);
-          return;
+      // علاوه بر حذف آپدیت تکراری، پیام‌های متفاوت یک مدیر را هم
+      // به ترتیب پردازش می‌کنیم تا state بین دو پیام جابه‌جا نشود.
+      await serializeChatUpdate(updateChatId, async () => {
+        const updateKey = update.update_id != null
+          ? `update:${String(update.update_id)}`
+          : update.callback_query?.id
+            ? `callback:${String(update.callback_query.id)}`
+            : update.message?.message_id != null
+              ? `message:${String(update.message.chat?.id ?? update.message.sender?.id ?? update.message.from?.id ?? "")}:${String(update.message.message_id)}`
+              : null;
+
+        if (updateKey) {
+          const claimed = await pool.query(
+            `INSERT INTO processed_webhook_updates(update_key)
+             VALUES($1) ON CONFLICT(update_key) DO NOTHING
+             RETURNING update_key`,
+            [updateKey]
+          );
+          if (claimed.rowCount === 0) {
+            console.log("↩️ Duplicate Bale update ignored:", updateKey);
+            return;
+          }
         }
-      }
 
-      if (update.message) {
-        await handleMessage(update.message);
-      }
-
-      if (update.callback_query) {
-        await handleCallback(update.callback_query);
-      }
+        if (update.message) await handleMessage(update.message);
+        if (update.callback_query) await handleCallback(update.callback_query);
+      });
 
     } catch (e) {
       console.error(

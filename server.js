@@ -24,27 +24,27 @@ const pool = new Pool({
   ssl: { rejectUnauthorized: false }
 });
 
-// صف مستقل برای هر گفتگو؛ پیام‌های پیاپی یک مدیر نباید هم‌زمان
-// یک state مشترک را بخوانند و هر دو یک مرحله بعدی را ارسال کنند.
-const chatUpdateQueues = new Map();
-
+// قفل سراسریِ هر گفتگو در PostgreSQL؛ برخلاف صف حافظه‌ای، بین
+// چند نمونه/سرویس Render که به یک دیتابیس وصل‌اند نیز مشترک است.
 async function serializeChatUpdate(chatId, task) {
   const key = String(chatId || "");
   if (!key) return task();
 
-  const previous = chatUpdateQueues.get(key) || Promise.resolve();
-  let release;
-  const current = new Promise(resolve => { release = resolve; });
-  chatUpdateQueues.set(key, current);
-
-  await previous.catch(() => {});
+  const client = await pool.connect();
+  let locked = false;
   try {
+    await client.query("SELECT pg_advisory_lock(hashtext($1))", [key]);
+    locked = true;
     return await task();
   } finally {
-    release();
-    if (chatUpdateQueues.get(key) === current) {
-      chatUpdateQueues.delete(key);
+    if (locked) {
+      try {
+        await client.query("SELECT pg_advisory_unlock(hashtext($1))", [key]);
+      } catch (unlockError) {
+        console.error("Could not release chat update lock:", unlockError.message);
+      }
     }
+    client.release();
   }
 }
 

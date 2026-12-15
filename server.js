@@ -327,6 +327,15 @@ async function initDB() {
     )
   `);
 
+  // جلوگیری از پردازش دوباره یک آپدیت بله؛ پردازش تکراری می‌تواند
+  // یک پاسخ را هم‌زمان به‌عنوان پاسخ مرحله بعد بخواند و فرم مدیر را خراب کند.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS processed_webhook_updates(
+      update_key TEXT PRIMARY KEY,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
   // اطلاعات تماس مشتری فقط با رضایت صریح خودش ذخیره می‌شود؛ کد ملی هرگز در این جدول ثبت نمی‌شود.
   await pool.query(`
     CREATE TABLE IF NOT EXISTS customer_profiles(
@@ -6081,20 +6090,35 @@ app.post(
     res.sendStatus(200);
 
     try {
-      if (
-        req.body?.message
-      ) {
-        await handleMessage(
-          req.body.message
+      // شناسه پایدار هر آپدیت برای جلوگیری از اجرای دوباره پیام/دکمه.
+      const update = req.body || {};
+      const updateKey = update.update_id != null
+        ? `update:${String(update.update_id)}`
+        : update.callback_query?.id
+          ? `callback:${String(update.callback_query.id)}`
+          : update.message?.message_id != null
+            ? `message:${String(update.message.chat?.id ?? update.message.sender?.id ?? "")}:${String(update.message.message_id)}`
+            : null;
+
+      if (updateKey) {
+        const claimed = await pool.query(
+          `INSERT INTO processed_webhook_updates(update_key)
+           VALUES($1) ON CONFLICT(update_key) DO NOTHING
+           RETURNING update_key`,
+          [updateKey]
         );
+        if (claimed.rowCount === 0) {
+          console.log("↩️ Duplicate Bale update ignored:", updateKey);
+          return;
+        }
       }
 
-      if (
-        req.body?.callback_query
-      ) {
-        await handleCallback(
-          req.body.callback_query
-        );
+      if (update.message) {
+        await handleMessage(update.message);
+      }
+
+      if (update.callback_query) {
+        await handleCallback(update.callback_query);
       }
 
     } catch (e) {

@@ -153,10 +153,8 @@ function getCompartmentPlan(passengers, capacity) {
     throw new Error("تعداد مسافر یا ظرفیت کوپه نامعتبر است.");
   }
 
-  if (passengers % capacity !== 0) {
-    throw new Error("برای اجاره کوپه اختصاصی، تعداد مسافران باید متناسب با ظرفیت کوپه باشد یا هزینه تخت‌های خالی محاسبه شود.");
-  }
-
+  // تعداد کوپه‌ها رو به بالا گرد می‌شود؛ مثلاً ۵ مسافر در قطار ۴ تخته یعنی ۲ کوپه.
+  // در صورت اجاره، تخت‌های خالی تمام کوپه‌های موردنیاز محاسبه می‌شوند.
   const compartments = Math.ceil(passengers / capacity);
   const totalCapacity = compartments * capacity;
 
@@ -183,7 +181,7 @@ function calculateRailTour(data) {
   const hotelPrice = toNumber(data.hotelPricePerPersonPerNight || data.hotelPrice || SETTINGS.HOTEL_PRICE_PER_NIGHT);
   const requestedChildPercent = Math.min(100, Math.max(0, toNumber(data.childTicketPercent ?? SETTINGS.TRAIN_CHILD_TICKET_PERCENT)));
   const paymentType = data.paymentType === "snappay" ? "snappay" : data.paymentType === "loan" ? "loan" : "cash";
-  const privateCompartment = Boolean(data.privateCompartment);
+  const privateCompartment = Boolean(data.privateCompartment) || Boolean(data.berthOption && data.berthOption !== "بدون اجاره");
   if (adults <= 0) throw new Error("تعداد بزرگسال باید حداقل ۱ نفر باشد.");
   if ([infants, child2to3, child3to5, child5to12, children].some(n => n < 0)) throw new Error("تعداد کودک نامعتبر است.");
   if (nights <= 0) throw new Error("تعداد شب اقامت نامعتبر است.");
@@ -206,7 +204,6 @@ function calculateRailTour(data) {
   const infantRoundTrip = (infantTicketOneWay + issueOneWay) * 2;
   let adultTrainNet = adultRoundTrip, childTrainNet = childRoundTrip, infantTrainNet = infantRoundTrip, privateCompartmentFee = 0, compartmentPlan = null;
   if (privateCompartment) {
-    if (totalPassengers !== 3 && totalPassengers !== 5) throw new Error("اجاره کوپه اختصاصی طبق فرمول فعلی فقط برای ۳ یا ۵ نفر فعال است.");
     compartmentPlan = getCompartmentPlan(totalPassengers, train.capacity);
     privateCompartmentFee = SETTINGS.EMPTY_BERTH_FEE * compartmentPlan.emptyBerths;
     const extraPerPerson = privateCompartmentFee / totalPassengers;
@@ -265,7 +262,7 @@ function formatRailCalculation(result) {
   text += `👧 کودک ۲ تا زیر ۳ سال: ${formatNumber(result.child2to3 || 0)} نفر\n👧 کودک ۳ تا زیر ۵ سال: ${formatNumber(result.child3to5 || 0)} نفر\n`;
   text += `👦 کودک ۵ تا کمتر از ۱۲ سال: ${formatNumber(result.child5to12 || 0)} نفر\n👥 مجموع: ${formatNumber(result.totalPassengers)} نفر\n🌙 اقامت: ${formatNumber(result.nights)} شب\n💳 پرداخت: ${paymentTitle}\n`;
   if (result.privateCompartment) {
-    text += `🛏️ کوپه اختصاصی: بله\n🪑 ظرفیت کوپه: ${formatNumber(result.routeInfo.capacity)} نفر\n🪑 تخت خالی: ${formatNumber(result.compartmentPlan.emptyBerths)} عدد\n💰 هزینه تخت‌های خالی: ${formatMoney(result.privateCompartmentFee)}\n`;
+    text += `🛏️ اجاره کوپه: بله\n🚆 تعداد کوپه موردنیاز: ${formatNumber(result.compartmentPlan.compartments)}\n🪑 ظرفیت هر کوپه: ${formatNumber(result.routeInfo.capacity)} نفر\n🪑 تخت خالی: ${formatNumber(result.compartmentPlan.emptyBerths)} عدد\n💰 هزینه تخت‌های خالی: ${formatMoney(result.privateCompartmentFee)}\n`;
   } else text += "🛏️ کوپه اختصاصی: خیر\n";
 
   text += "\n━━━━━━━━━━━━━━\n🚆 بلیت رفت‌وبرگشت (قیمت هر نفر × تعداد = مجموع)\n\n";

@@ -986,7 +986,7 @@ function calculatedPaymentText(req) {
     req.phone || ""
   }
 ━━━━━━━━━━━━━━━━━━
-💰 مبلغ پایه سفر: ${money(baseTotal)} تومان\n${breakdown.peakSurcharge ? `📅 اضافه‌بهای تاریخ اوج سفر: ${money(breakdown.peakSurcharge)} تومان\n` : ""}💰 مبلغ پس از اعمال کمپین: ${money(breakdown.campaignBase)} تومان\n${paymentType === "snappay" ? `📲 افزایش ۱۵٪ اسنپ‌پی: ${money(breakdown.snapPayMarkup)} تومان\n` : ""}💰 مبلغ نهایی قابل پرداخت: ${money(total)} تومان
+${paymentType === "snappay" ? `💰 قیمت نهایی قابل پرداخت: ${money(total)} تومان` : `💰 مبلغ پایه سفر: ${money(baseTotal)} تومان\n${breakdown.peakSurcharge ? `📅 اضافه‌بهای تاریخ اوج سفر: ${money(breakdown.peakSurcharge)} تومان\n` : ""}💰 مبلغ پس از اعمال کمپین: ${money(breakdown.campaignBase)} تومان\n💰 مبلغ نهایی قابل پرداخت: ${money(total)} تومان`}
 `;
 
   if (paymentType === "loan") {

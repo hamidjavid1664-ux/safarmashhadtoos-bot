@@ -6124,12 +6124,17 @@ app.post(
       // علاوه بر حذف آپدیت تکراری، پیام‌های متفاوت یک مدیر را هم
       // به ترتیب پردازش می‌کنیم تا state بین دو پیام جابه‌جا نشود.
       await serializeChatUpdate(updateChatId, async () => {
-        const updateKey = update.update_id != null
-          ? `update:${String(update.update_id)}`
+        // شناسه خود پیام بله را در اولویت می‌گذاریم؛ اگر یک پیام
+        // با update_id متفاوت دوباره تحویل شود، پاسخ آن نباید وارد مرحله بعد شود.
+        const messageChatId = update.message
+          ? String(update.message.chat?.id ?? update.message.sender?.id ?? update.message.from?.id ?? "")
+          : "";
+        const updateKey = update.message?.message_id != null
+          ? `message:${messageChatId}:${String(update.message.message_id)}`
           : update.callback_query?.id
             ? `callback:${String(update.callback_query.id)}`
-            : update.message?.message_id != null
-              ? `message:${String(update.message.chat?.id ?? update.message.sender?.id ?? update.message.from?.id ?? "")}:${String(update.message.message_id)}`
+            : update.update_id != null
+              ? `update:${String(update.update_id)}`
               : null;
 
         if (updateKey) {
